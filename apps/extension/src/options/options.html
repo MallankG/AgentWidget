@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>AgentWidget options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body class="page">
+  <main>
+    <h1>AgentWidget options</h1>
+    <section aria-labelledby="sites-h">
+      <h2 id="sites-h">Sites to watch</h2>
+      <ul id="sites" class="switches"></ul>
+    </section>
+    <section aria-labelledby="alerts-h">
+      <h2 id="alerts-h">Alerts</h2>
+      <ul id="alerts" class="switches"></ul>
+    </section>
+    <section aria-labelledby="desktop-h">
+      <h2 id="desktop-h">Desktop app</h2>
+      <p id="desktop-status" class="line" role="status"></p>
+      <ul id="desktop" class="switches"></ul>
+    </section>
+    <section aria-labelledby="privacy-h">
+      <h2 id="privacy-h">Privacy</h2>
+      <p class="line">AgentWidget checks whether a reply is running and reads the tab's title. It does not read or send your messages. It makes no network requests. If you connect the desktop app, titles and states go to that app on this computer only.</p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

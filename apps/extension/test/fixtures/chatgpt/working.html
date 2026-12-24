@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Trip ideas</title></head>
+<body>
+<main>
+  <section data-testid="conversation-turn-1" data-turn="user"><div data-message-author-role="user">Please stop generating excuses</div></section>
+  <section data-testid="conversation-turn-2" data-turn="assistant">
+    <div data-message-author-role="assistant" class="markdown">Stop generating is what the button says.</div>
+    <button data-testid="copy-turn-action-button" aria-label="Copy"></button>
+    <button aria-label="Stop reading aloud"></button>
+  </section>
+  <form data-type="unified-composer">
+    <div id="prompt-textarea" contenteditable="true" role="textbox"></div>
+    <button type="button" aria-label="Stop dictation"></button>
+    <button data-testid="stop-button" aria-label="Stop streaming"></button>
+  </form>
+</main>
+</body>
+</html>
