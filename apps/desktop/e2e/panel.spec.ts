@@ -83,7 +83,7 @@ test("settings: every switch saves, and a failure does not pretend", async ({ pa
   for (const [name, patch] of [
     ["Do Not Disturb", { doNotDisturb: true }], ["Play a soft sound", { sound: true }], ["Show pets", { petsVisible: false }],
     ["Hide from screen sharing", { hideFromCapture: false }], ["Open when I log in", { launchAtLogin: true }],
-    ["Count what I use", { localStats: true }], ["Codex", { mutedAgents: ["codex"] }],
+    ["Codex", { mutedAgents: ["codex"] }],
   ] as const) {
     const toggle = page.getByRole("switch", { name, exact: true });
     const was = await toggle.isChecked();

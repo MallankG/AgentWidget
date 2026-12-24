@@ -170,7 +170,7 @@ The original idea was to use Claude's own pet and ChatGPT's own pet. The risk:
 
 **R7. Privacy and accessibility**
 - [ ] No prompt, command, code or page text leaves the device.
-- [ ] Usage stats are off unless the user opts in, and contain counts only.
+- [ ] The app collects no usage stats at all in v1.
 - [ ] Every action works by keyboard and screen reader, and "reduce motion" is respected.
 
 ### P1: soon after
@@ -243,15 +243,15 @@ An Allow click can run code on the user's machine, so this is the most sensitive
 
 | Metric | Target | How |
 |---|---|---|
-| Setup finished | 80% of installs | Opt-in counts |
-| First approval from widget, day 1 | 60% of setups | Opt-in counts |
-| Supported prompts answered in widget | 70% | Opt-in counts |
-| Median time to answer | Under 10 s | Opt-in timing |
-| Still in use after 4 weeks | 40% | Opt-in counts |
+| Setup finished | 80% of installs | Beta diary and interviews |
+| First approval from widget, day 1 | 60% of setups | Beta diary and interviews |
+| Supported prompts answered in widget | 70% | Beta diary and interviews |
+| Median time to answer | Under 10 s | Beta diary and interviews |
+| Still in use after 4 weeks | 40% | Beta diary and interviews |
 | Answers sent to the wrong request | **0** | Tests and bug reports |
 | Memory with 3 pets / idle CPU | Under 200 MB / under 1% | Tested every release |
 
-Opt-in data covers only some users, so back it with beta interviews.
+V1 sends no data, so these numbers come from beta users directly.
 
 ## Plan
 

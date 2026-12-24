@@ -101,7 +101,6 @@ export interface Settings {
   mutedAgents: AgentKind[];
   position: Point | null;
   scale: number;
-  localStats: boolean;
   setupDone: boolean;
 }
 

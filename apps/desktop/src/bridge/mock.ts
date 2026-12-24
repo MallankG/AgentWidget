@@ -5,7 +5,7 @@ import type { Bridge } from "./types.ts";
 
 export const DEFAULT_SETTINGS: Settings = {
   petsVisible: true, doNotDisturb: false, sound: false, hideFromCapture: true, launchAtLogin: false,
-  mutedAgents: [], position: null, scale: 1, localStats: false, setupDone: false,
+  mutedAgents: [], position: null, scale: 1, setupDone: false,
 };
 const ALL: Capabilities = { approve: true, deny: true, denyWithNote: true, answerQuestions: true, open: true };
 const VIEW: Capabilities = { approve: false, deny: false, denyWithNote: false, answerQuestions: false, open: true };

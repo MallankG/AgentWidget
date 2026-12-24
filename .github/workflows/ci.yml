@@ -1,0 +1,50 @@
+name: CI
+on:
+  push:
+    paths-ignore: ["docs/**", "**/*.md"]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Core and helper (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CRATES: -p aw-protocol -p aw-platform -p aw-core -p aw-helper
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+        if: runner.os == 'Linux'
+      - run: cargo clippy $CRATES --all-targets -- -D warnings
+      - run: cargo test $CRATES
+
+  web:
+    name: UI, pets and extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm test -w @agentwidget/protocol -w @agentwidget/pets -w @agentwidget/desktop -w @agentwidget/extension
+      - run: npm run build -w @agentwidget/desktop -w @agentwidget/extension
+      - run: npm run test:e2e -w @agentwidget/desktop
+      - run: npm run test:e2e -w @agentwidget/extension

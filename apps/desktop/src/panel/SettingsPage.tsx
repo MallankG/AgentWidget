@@ -14,7 +14,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
       setFailed(false);
     } catch { setFailed(true); }
   };
-  const toggle = (key: "petsVisible" | "doNotDisturb" | "sound" | "hideFromCapture" | "launchAtLogin" | "localStats", label: string, help?: string) =>
+  const toggle = (key: "petsVisible" | "doNotDisturb" | "sound" | "hideFromCapture" | "launchAtLogin", label: string, help?: string) =>
     <Toggle label={label} help={help} checked={settings[key]} onChange={(on) => void save({ [key]: on })} />;
 
   return (
@@ -48,7 +48,6 @@ export function SettingsPage({ settings }: { settings: Settings }) {
 
       <Group title="App">
         {toggle("launchAtLogin", "Open when I log in")}
-        {toggle("localStats", "Count what I use", "Numbers only, such as how many requests you answered. Kept on this device.")}
       </Group>
     </>
   );

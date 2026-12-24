@@ -20,6 +20,7 @@ browser extension (apps/extension)
 | `crates/protocol` | Shared types and socket messages. Source of truth for names |
 | `crates/core` | All logic, no UI, no Tauri. Fully testable headless |
 | `crates/helper` | `agentwidget-hook` binary. Thin: it forwards and prints |
+| `crates/platform` | Small OS module shared by core and helper: paths, process tree, same-user checks |
 | `apps/desktop/src-tauri` | Thin shell over `core` |
 | `packages/protocol` | TypeScript copy of the UI-facing types |
 | `packages/pets` | Original SVG pets, framework-free. Used by desktop and extension |
@@ -53,7 +54,7 @@ browser extension (apps/extension)
 2. The helper connects (300 ms limit) and sends `ClientMessage::Hook`.
 3. Events that cannot need an answer: `wants_reply: false`, the helper exits at once.
 4. `PermissionRequest` events: `wants_reply: true`. The helper waits for `ServerMessage::Reply` and prints `stdout` if there is one.
-5. Core replies with no `stdout` when the user picks "Answer in app", in Do Not Disturb, when the agent is muted or paused, or after the hold time (default 540 s, below the 600 s hook limit).
+5. Core replies with no `stdout` when the user picks "Answer in app", in Do Not Disturb, when the agent is muted or paused, or after the hold time. Hold time is 540 s for Claude Code, whose own prompt stays usable meanwhile. It is 60 s for Codex, which hides its prompt while our hook runs; after that a notice points the user to Codex. Both are below the hook limits we set (600 s and 90 s).
 
 Core also withdraws a request when a `PostToolUse` or similar event shows the same tool call already went ahead.
 

@@ -1,1 +1,1 @@
-{ "petsVisible": true, "doNotDisturb": false, "sound": false, "hideFromCapture": true, "launchAtLogin": false, "mutedAgents": ["codex"], "position": { "x": 10, "y": 20 }, "scale": 1, "localStats": false, "setupDone": true }
+{ "petsVisible": true, "doNotDisturb": false, "sound": false, "hideFromCapture": true, "launchAtLogin": false, "mutedAgents": ["codex"], "position": { "x": 10, "y": 20 }, "scale": 1, "setupDone": true }

@@ -90,18 +90,40 @@ pub struct Question {
 
 /// Full, uncut content of a request. All strings are untrusted plain text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum RequestBody {
-    Command { command: String, reason: Option<String> },
-    FileEdit { path: String, before: Option<String>, after: String },
+    Command {
+        command: String,
+        reason: Option<String>,
+    },
+    FileEdit {
+        path: String,
+        before: Option<String>,
+        after: String,
+    },
     /// Raw patch text (Codex `apply_patch`).
-    Patch { patch: String },
-    Plan { plan: String },
-    Questions { questions: Vec<Question> },
+    Patch {
+        patch: String,
+    },
+    Plan {
+        plan: String,
+    },
+    Questions {
+        questions: Vec<Question>,
+    },
     /// Any other tool. `input` is pretty-printed JSON.
-    Tool { tool: String, input: String },
+    Tool {
+        tool: String,
+        input: String,
+    },
     /// We can only point at the app (sandbox network prompts, Gemini, ...).
-    Notice { message: String },
+    Notice {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,11 +162,19 @@ pub struct QuestionAnswer {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum Answer {
     AllowOnce,
-    Deny { note: Option<String> },
-    Questions { answers: Vec<QuestionAnswer> },
+    Deny {
+        note: Option<String>,
+    },
+    Questions {
+        answers: Vec<QuestionAnswer>,
+    },
     /// Give up our claim: the agent shows its own prompt.
     AnswerInApp,
 }
@@ -162,8 +192,6 @@ pub struct Settings {
     /// Pet window position, physical pixels.
     pub position: Option<Point>,
     pub scale: f64,
-    /// Count events locally. Never sent anywhere.
-    pub local_stats: bool,
     pub setup_done: bool,
 }
 
@@ -178,7 +206,6 @@ impl Default for Settings {
             muted_agents: vec![],
             position: None,
             scale: 1.0,
-            local_stats: false,
             setup_done: false,
         }
     }
@@ -289,7 +316,11 @@ pub struct WebSession {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum ClientMessage {
     Hook {
         v: u32,
@@ -307,12 +338,19 @@ pub enum ClientMessage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum ServerMessage {
     /// `stdout: None` means "print nothing, use the normal prompt".
     Reply { stdout: Option<Value> },
     /// To the web role only. Local agent sessions, without request text.
-    WebSnapshot { revision: u64, sessions: Vec<Session> },
+    WebSnapshot {
+        revision: u64,
+        sessions: Vec<Session>,
+    },
     /// To the web role only.
     FocusTab { tab_id: i64 },
 }

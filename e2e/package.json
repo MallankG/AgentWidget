@@ -1,1 +1,1 @@
-{"name":"@agentwidget/e2e","version":"0.1.0","private":true,"type":"module","scripts":{"test":"vitest run","typecheck":"tsc -p ."},"devDependencies":{"node-pty":"^1.1.0"}}
+{"name":"@agentwidget/e2e","version":"0.1.0","private":true,"type":"module","scripts":{"test":"vitest run","typecheck":"tsc -p ."},"devDependencies":{"@anthropic-ai/claude-code":"2.1.358","@openai/codex":"0.180.0","@xterm/headless":"6.0.0","node-pty":"^1.1.0"}}
