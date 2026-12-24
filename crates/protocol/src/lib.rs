@@ -70,6 +70,8 @@ pub enum RiskFlag {
     Elevated,
     /// Contains hidden or direction-changing characters.
     HiddenText,
+    /// Too long or too nested to check for the risks above.
+    Unchecked,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -132,6 +134,8 @@ pub struct Request {
     pub id: String,
     pub session_id: String,
     pub agent: AgentKind,
+    /// Where the agent was when it asked. Can differ from the session's folder.
+    pub cwd: Option<String>,
     pub created_at: u64,
     pub body: RequestBody,
     pub risks: Vec<RiskFlag>,
@@ -346,7 +350,7 @@ pub enum ClientMessage {
 pub enum ServerMessage {
     /// `stdout: None` means "print nothing, use the normal prompt".
     Reply { stdout: Option<Value> },
-    /// To the web role only. Local agent sessions, without request text.
+    /// To the web role only. Local agent sessions, without requests, folders or step details.
     WebSnapshot {
         revision: u64,
         sessions: Vec<Session>,

@@ -43,7 +43,9 @@ export interface Session {
   capabilities: Capabilities;
 }
 
-export type RiskFlag = "deletes" | "force_push" | "pipes_to_shell" | "elevated" | "hidden_text";
+export type RiskFlag = "deletes" | "force_push" | "pipes_to_shell" | "elevated" | "hidden_text"
+  /** Too long or too nested to check for the others. */
+  | "unchecked";
 
 export interface QuestionOption { label: string; description: string | null }
 export interface Question {
@@ -67,6 +69,8 @@ export interface Request {
   id: string;
   sessionId: string;
   agent: AgentKind;
+  /** Where the agent was when it asked. Can differ from the session's folder. */
+  cwd: string | null;
   createdAt: number;
   body: RequestBody;
   risks: RiskFlag[];

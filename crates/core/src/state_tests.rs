@@ -612,6 +612,50 @@ fn shared_codex_sessions_end_after_two_misses() {
 }
 
 #[test]
+fn requests_carry_the_folder_they_were_made_in() {
+    let mut w = World::new();
+    w.event("SessionStart", json!({ "cwd": "/u/scratch" }));
+    let mut event = permission("s", "rm -rf data");
+    event["cwd"] = json!("/u/prod\u{200B}uction");
+    let (_, _rx) = w.ask_with(ClaudeCode, event.clone());
+    let shown = Some("/u/prod⟦U+200B⟧uction".to_owned());
+    assert_eq!(w.view().requests[0].cwd, shown);
+    assert_eq!(
+        (w.session().cwd, w.session().title),
+        (shown, "scratch".into())
+    );
+    // A subagent can work elsewhere without moving the session.
+    event["cwd"] = json!("/u/worktree");
+    event["agent_id"] = json!("a1");
+    let (_, _rx2) = w.after(1).ask_with(ClaudeCode, event);
+    assert_eq!(w.view().requests[1].cwd.as_deref(), Some("/u/worktree"));
+    assert_ne!(w.session().cwd.as_deref(), Some("/u/worktree"));
+    let notice = json!({ "cwd": "/u/other", "notification_type": "permission_prompt" });
+    let mut w = World::new();
+    w.event("Notification", notice);
+    assert_eq!(w.view().requests[0].cwd.as_deref(), Some("/u/other"));
+}
+
+#[test]
+fn codex_is_looked_for_where_it_was_started() {
+    let mut w = World::new();
+    let send = |w: &mut World, name: &str, cwd: &str| {
+        let event = json!({ "session_id": "c", "hook_event_name": name, "cwd": cwd });
+        let hook = Hook::read(Codex, &event, Origin::default(), w.now, false, true).unwrap();
+        w.store.hook(w.now, hook, None);
+        w.store.shared_codex_sessions()[0].1.clone().unwrap()
+    };
+    assert_eq!(send(&mut w, "SessionStart", "/u/start"), "/u/start");
+    w.store.codex_checked(w.now, "codex:c", Presence::Here);
+    assert_eq!(send(&mut w, "UserPromptSubmit", "/u/start/sub"), "/u/start");
+    assert_eq!(w.session().cwd.as_deref(), Some("/u/start/sub"));
+    assert!(w.store.was_seen_here("codex:c"));
+    // Resumed from a terminal in another folder.
+    assert_eq!(send(&mut w, "SessionStart", "/u/new"), "/u/new");
+    assert!(!w.store.was_seen_here("codex:c"));
+}
+
+#[test]
 fn sessions_without_a_process_expire() {
     let mut w = World::new();
     let event = json!({ "session_id": "s", "hook_event_name": "SessionStart" });

@@ -11,7 +11,7 @@ export function Diff({ runs, marked }: { runs: readonly Run[]; marked: boolean }
       {runs.map((run, i) => (
         <div key={i} className={`run run-${run.kind}`}>
           {SPOKEN[run.kind] && <span className="sr-only">{SPOKEN[run.kind]}</span>}
-          {reveal(run.lines.map((line) => (marked ? MARK[run.kind] : "") + line).join("\n"))}
+          {run.lines.map((line) => (marked ? MARK[run.kind] : "") + reveal(line)).join("\n")}
         </div>
       ))}
     </div>

@@ -618,13 +618,23 @@ async fn browser_tabs_and_local_sessions_are_exchanged() {
         .await;
     assert_eq!(message["sessions"].as_array().unwrap().len(), 1);
     assert!(!message.to_string().contains("top-secret"), "{message}");
+    let event = json!({ "session_id": "t", "cwd": "/work/shop", "hook_event_name": "PreToolUse",
+        "tool_name": "Bash", "tool_input": { "command": "cat top-secret" } });
+    w.hook("claude-code", &event).await.says_nothing().await;
+    let message = browser
+        .receive_until(|m| m["sessions"][1]["step"] == "Running a command")
+        .await;
+    assert_eq!(message["sessions"][1]["title"], "shop");
+    for text in ["top-secret", "/work"] {
+        assert!(!message.to_string().contains(text), "{message}");
+    }
 
     // Closing the browser ends the helper and removes its chats.
     drop(browser.stdin);
     let status = timeout(LONG, browser.child.wait()).await.unwrap().unwrap();
     assert!(status.success());
     let snapshot = w.until(|s| !s.extension_connected).await;
-    assert_eq!(snapshot.sessions.len(), 1);
+    assert_eq!(snapshot.sessions.len(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

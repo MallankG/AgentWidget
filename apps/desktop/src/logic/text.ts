@@ -9,7 +9,7 @@ const HIDDEN = new RegExp(
   "\\u180B-\\u180F\\u200B\\u200C\\u200E\\u200F\\u2028-\\u202E\\u2060-\\u206F\\u3164\\uFE00-\\uFE0D\\uFEFF\\uFFA0" +
   "\\uFFF0-\\uFFFB\\u{1D173}-\\u{1D17A}\\u{E0000}-\\u{E0FFF}]" +
   "|\\r(?!\\n)" +
-  `|(?<![${EMOJI}#*0-9])[\\uFE0E\\uFE0F]` +
+  `|(?<![${EMOJI}])(?!(?<=[#*0-9])\\uFE0F\\u20E3)[\\uFE0E\\uFE0F]` +
   `|(?<![${EMOJI}\\uFE0F])\\u200D|\\u200D(?![${EMOJI}])`,
   "gu",
 );
@@ -17,11 +17,6 @@ const HIDDEN = new RegExp(
 /** Turns hidden characters into visible marks such as ⟦U+202E⟧. */
 export function reveal(text: string): string {
   return text.replace(HIDDEN, (c) => `⟦U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟧`);
-}
-
-/** /Users/sam/code/app becomes ~/code/app */
-export function shortPath(path: string): string {
-  return reveal(path).replace(/^(?:\/(?:Users|home)\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[\\/]|$)/, "~");
 }
 
 export const STATE_LABELS: Record<SessionState, string> = {
@@ -34,17 +29,18 @@ export const RISK_LABELS: Record<RiskFlag, string> = {
   pipes_to_shell: "Downloads and runs code",
   elevated: "Runs as admin",
   hidden_text: "Has hidden characters",
+  unchecked: "Too long to check",
 };
 
 /** Follows the agent name: "Claude Code wants to run a command". */
-export function requestTitle({ body }: Request): string {
+export function requestTitle({ body, capabilities }: Request): string {
   switch (body.type) {
     case "command": return "Wants to run a command";
     case "file_edit": return body.before === null ? "Wants to write a file" : "Wants to edit a file";
     case "patch": return "Wants to change files";
     case "plan": return "Has a plan for you to check";
     case "questions": return body.questions.length === 1 ? "Has a question" : `Has ${body.questions.length} questions`;
-    case "tool": return "Wants to use a tool";
+    case "tool": return capabilities.approve ? "Wants to use a tool" : "Needs your answer in its app";
     case "notice": return "Needs you in its app";
   }
 }

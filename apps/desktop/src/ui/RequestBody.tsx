@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { RequestBody as Body } from "@agentwidget/protocol";
 import { diffLines, patchRuns } from "../logic/diff.ts";
-import { reveal, shortPath } from "../logic/text.ts";
+import { reveal } from "../logic/text.ts";
 import { Diff } from "./Diff.tsx";
 
 /** The full request as plain text. Questions have their own form. */
@@ -30,7 +30,7 @@ function FileEdit({ path, before, after }: Extract<Body, { type: "file_edit" }>)
   const runs = useMemo(() => diffLines(before ?? "", after), [before, after]);
   return (
     <>
-      <p className="path">{shortPath(path)}</p>
+      <p className="path">{reveal(path)}</p>
       <Diff runs={runs} marked />
     </>
   );

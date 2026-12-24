@@ -292,6 +292,33 @@ fn invalid_files_are_never_touched() {
 }
 
 #[test]
+fn files_that_would_lose_something_are_refused() {
+    for (text, reason) in [
+        (r#"{ "a": { "x": 1 }, "a": { "y": 2 } }"#, "twice"),
+        (r#"{ "a": [{ "b": 1, "\u0062": 2 }] }"#, "twice"),
+        (r#"{ "n": 123456789012345678901234567890 }"#, "number"),
+        (r#"{ "n": [0.12345678901234567890123] }"#, "number"),
+    ] {
+        let home = Home::new();
+        home.write(ClaudeCode, text);
+        let e = home.installer.preview_connect(ClaudeCode).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ConfigInvalid, "{text}");
+        assert!(e.message.contains(reason), "{}", e.message);
+        assert!(home.installer.connect(ClaudeCode, "x").is_err());
+        assert_eq!(home.text(ClaudeCode), text);
+    }
+    // Written differently, but the same value. Text inside strings does not count.
+    let fine = r#"{ "a": [1.0, 1e2, 1.50, -0, 0.1, 2E-3, 18446744073709551615, -7],
+        "s": "{\"a\": 123456789012345678901234567890, \"a\": 1}", "\\": ":" }"#;
+    let home = Home::new();
+    home.write(ClaudeCode, fine);
+    home.connect(ClaudeCode);
+    home.disconnect(ClaudeCode);
+    let expected: Value = serde_json::from_str(fine).unwrap();
+    assert_eq!(home.json(ClaudeCode), expected);
+}
+
+#[test]
 fn a_change_after_the_preview_is_caught() {
     let home = Home::new();
     home.write(ClaudeCode, "{}");

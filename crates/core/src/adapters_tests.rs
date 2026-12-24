@@ -422,6 +422,158 @@ fn answers_map_back_to_the_original_hidden_text() {
     );
 }
 
+/// The user could not tell these apart, or we could not tell the answers apart.
+#[test]
+fn questions_that_look_equal_cannot_be_answered() {
+    let q = |text: &str, labels: [&str; 2]| json!({ "question": text, "options": labels.map(|l| json!({ "label": l })) });
+    for input in [
+        json!([q("Sure?", ["Yes", "No"]), q("Sure?", ["Yes", "No"])]),
+        json!([
+            q("Sure\u{200B}?", ["Yes", "No"]),
+            q("Sure⟦U+200B⟧?", ["Yes", "No"])
+        ]),
+        json!([q("Sure?", ["Yes", "Yes"])]),
+        json!([q("Sure?", ["Yes\u{200B}", "Yes⟦U+200B⟧"])]),
+    ] {
+        let ask = ask(ClaudeCode, "AskUserQuestion", json!({ "questions": input }));
+        assert!(matches!(ask.shown, RequestBody::Tool { .. }), "{input}");
+        let can = ask.capabilities();
+        assert!(!can.approve && !can.answer_questions && can.deny);
+    }
+}
+
+#[test]
+fn unknown_fields_are_never_hidden() {
+    let known = [
+        ("Bash", json!({ "command": "ls" })),
+        ("Write", json!({ "file_path": "/a", "content": "x" })),
+        (
+            "Edit",
+            json!({ "file_path": "/a", "old_string": "x", "new_string": "y" }),
+        ),
+        ("AskUserQuestion", questions()),
+        ("ExitPlanMode", json!({ "plan": "tidy" })),
+        ("apply_patch", json!({ "command": "*** Begin Patch" })),
+    ];
+    for (tool, input) in known {
+        let agent = if tool == "apply_patch" {
+            Codex
+        } else {
+            ClaudeCode
+        };
+        for value in [json!("odd-value"), json!({ "a": ["odd-value"] })] {
+            let mut input = input.clone();
+            input["new_key"] = value;
+            let shown = serde_json::to_string(&ask(agent, tool, input).shown).unwrap();
+            assert!(
+                shown.contains("new_key") && shown.contains("odd-value"),
+                "{shown}"
+            );
+        }
+        // A known key of an unexpected type.
+        if tool == "Bash" {
+            let input = json!({ "command": "ls", "description": ["odd-value"] });
+            let shown = serde_json::to_string(&ask(agent, tool, input).shown).unwrap();
+            assert!(shown.contains("odd-value"), "{shown}");
+        }
+    }
+    for path in ["question", "option"] {
+        let mut input = questions();
+        let question = &mut input["questions"][0];
+        match path {
+            "question" => question["new_key"] = json!(1),
+            _ => question["options"][0]["new_key"] = json!(1),
+        }
+        let ask = ask(ClaudeCode, "AskUserQuestion", input);
+        assert!(matches!(ask.shown, RequestBody::Tool { .. }), "{path}");
+    }
+}
+
+#[test]
+fn command_options_are_listed_with_the_reason() {
+    let reason = |agent, input| match ask(agent, "Bash", input).shown {
+        RequestBody::Command { reason, .. } => reason.unwrap_or_default(),
+        other => panic!("{other:?}"),
+    };
+    let input = json!({ "command": "ls", "description": "List", "run_in_background": true,
+        "timeout": 5000, "dangerouslyDisableSandbox": true });
+    assert_eq!(
+        reason(ClaudeCode, input),
+        "List\nRuns in the background.\ntimeout: 5000\nRuns outside the sandbox."
+    );
+    let input =
+        json!({ "command": "ls", "run_in_background": false, "dangerouslyDisableSandbox": false });
+    assert_eq!(reason(ClaudeCode, input), "");
+    let input = json!({ "command": "ls", "sandbox_permissions": "with_additional_permissions",
+        "additional_permissions": { "network": { "enabled": true } } });
+    assert_eq!(
+        reason(Codex, input),
+        "Sandbox permission: with_additional_permissions\n\
+         additional_permissions: {\"network\":{\"enabled\":true}}"
+    );
+}
+
+#[test]
+fn plans_and_previews_show_everything() {
+    let input = json!({ "plan": "# Tidy", "planFilePath": "/p.md",
+        "allowedPrompts": [{ "tool": "Bash", "prompt": "run anything" }] });
+    let RequestBody::Plan { plan } = ask(ClaudeCode, "ExitPlanMode", input).shown else {
+        panic!()
+    };
+    assert_eq!(
+        plan,
+        "# Tidy\n\nAlso in this request:\n\
+         allowedPrompts: [{\"tool\":\"Bash\",\"prompt\":\"run anything\"}]"
+    );
+    let mut input = questions();
+    input["questions"][0]["options"][0]["preview"] = json!("<App/>");
+    input["questions"][0]["options"][1]["preview"] = json!("<template>");
+    let RequestBody::Questions { questions } = ask(ClaudeCode, "AskUserQuestion", input).shown
+    else {
+        panic!()
+    };
+    let description = |i: usize| questions[0].options[i].description.clone().unwrap();
+    assert_eq!(description(0), "Component library\n<App/>");
+    assert_eq!(description(1), "<template>");
+}
+
+#[test]
+fn browsers_get_steps_without_details() {
+    let step = |name: &str, input: Value| {
+        let tool = ToolCall {
+            id: None,
+            name: name.into(),
+            input,
+        };
+        generic_step(&step_for(&tool))
+    };
+    assert_eq!(
+        step("Bash", json!({ "command": "curl -H SECRET" })),
+        Some("Running a command")
+    );
+    assert_eq!(step("Bash", json!({})), Some("Running a command"));
+    assert_eq!(
+        step("Edit", json!({ "file_path": "/w/SECRET" })),
+        Some("Editing a file")
+    );
+    assert_eq!(
+        step("Write", json!({ "file_path": "/w/SECRET" })),
+        Some("Writing a file")
+    );
+    assert_eq!(
+        step("Read", json!({ "file_path": "/w/SECRET" })),
+        Some("Reading a file")
+    );
+    assert_eq!(step("mcp__SECRET__x", json!({})), Some("Using a tool"));
+    assert_eq!(step("Glob", json!({})), Some("Searching files"));
+    assert_eq!(generic_step("Error: SECRET"), Some("Turn failed"));
+    assert_eq!(
+        generic_step("Waiting for approval"),
+        Some("Waiting for approval")
+    );
+    assert_eq!(generic_step("SECRET"), None);
+}
+
 #[test]
 fn malformed_questions_cannot_be_approved() {
     let ask = ask(ClaudeCode, "AskUserQuestion", json!({ "questions": [] }));

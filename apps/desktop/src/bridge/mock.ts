@@ -46,6 +46,7 @@ export class MockBridge implements Bridge {
     const agent = over.agent ?? "claude-code";
     return {
       id: "r1", sessionId: `${agent}:1`, agent, createdAt: Date.now() - 12_000,
+      cwd: "/Users/sam/code/wayfare",
       body: { type: "command", command: "npm install zod", reason: "Add the zod package" },
       risks: [], capabilities: { ...ALL, answerQuestions: false }, isTest: false, ...over,
     };
@@ -245,7 +246,7 @@ export const SCENARIOS: Record<string, (mock: MockBridge) => void> = {
     mock.set({ extensionConnected: true });
     mock.addRequest({ sessionId: "claude-code:1" });
     mock.addRequest({
-      agent: "codex", sessionId: "codex:1", risks: ["deletes"], createdAt: now - 4_000,
+      agent: "codex", sessionId: "codex:1", risks: ["deletes"], createdAt: now - 4_000, cwd: "/Users/sam/code/payments",
       body: { type: "command", command: "rm -rf node_modules dist && npm ci", reason: null },
       capabilities: { ...ALL, answerQuestions: false },
     });

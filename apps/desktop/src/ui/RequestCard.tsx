@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { AGENT_LABELS, type Answer, type Request, type Session, type UiError } from "@agentwidget/protocol";
 import { toUiError } from "../bridge/types.ts";
 import { CLICK_GUARD_MS } from "../logic/guard.ts";
-import { requestTitle, reveal, RISK_LABELS, shortPath } from "../logic/text.ts";
+import { requestTitle, reveal, RISK_LABELS } from "../logic/text.ts";
 import { elapsed } from "../logic/time.ts";
 import { useLatest, useNow } from "./context.tsx";
 import { HoldButton } from "./HoldButton.tsx";
@@ -98,7 +98,11 @@ export function RequestCard(props: CardProps) {
     return () => clearTimeout(timer);
   }, [phase, onClosed]);
 
-  /** Runs one action at a time. Says it worked only after it did. */
+  /**
+   * Runs one action at a time, and only then says what was sent. Not "allowed" or
+   * "denied": the user may have answered in the terminal already, and Claude Code
+   * does not tell us until the command ends.
+   */
   const run = async (action: () => Promise<void>, done: string) => {
     if (sending.current) return;
     sending.current = true;
@@ -122,8 +126,8 @@ export function RequestCard(props: CardProps) {
   const blocked = busy || !armed;
   const tap = (fn: () => void) => () => { if (!blocked) fn(); };
 
-  const allow = () => void run(() => onAnswer({ type: "allow_once" }), "Allowed once");
-  const deny = (text: string | null) => void run(() => onAnswer({ type: "deny", note: text }), "Denied");
+  const allow = () => void run(() => onAnswer({ type: "allow_once" }), "Allow sent");
+  const deny = (text: string | null) => void run(() => onAnswer({ type: "deny", note: text }), "Deny sent");
   const openApp = () => void run(onOpen, "Opening the app");
   const answerInApp = () => void run(async () => {
     await onAnswer({ type: "answer_in_app" });
@@ -145,6 +149,8 @@ export function RequestCard(props: CardProps) {
 
   const risky = request.risks.length > 0;
   const canAnswer = can.answerQuestions && body.type === "questions";
+  // Nothing to say yes to here, so the app is the main way forward.
+  const appFirst = can.open && !can.approve && !canAnswer && body.type !== "notice";
 
   return (
     <section ref={root} className="card" tabIndex={-1} aria-labelledby={titleId} data-request={request.id}>
@@ -173,7 +179,7 @@ export function RequestCard(props: CardProps) {
               ? <Questions questions={body.questions} picks={picks} onChange={setPicks} disabled={busy} editable={canAnswer} onTextInput={() => onTyping(true)} />
               : <RequestBody body={body} />}
           </ScrollBox>
-          {session?.cwd && body.type !== "notice" && <p className="where">in {shortPath(session.cwd)}</p>}
+          {request.cwd && body.type !== "notice" && <p className="where">in {reveal(request.cwd)}</p>}
 
           {phase.at === "failed" && (
             <div className="problem" role="alert">
@@ -208,6 +214,7 @@ export function RequestCard(props: CardProps) {
                   {can.approve && body.type !== "notice" && (risky
                     ? <HoldButton disabled={blocked} onAllow={allow}>Hold to allow once</HoldButton>
                     : <button type="button" className="button primary" aria-disabled={blocked} onClick={tap(allow)}>Allow once</button>)}
+                  {appFirst && <button type="button" className="button primary" aria-disabled={blocked} onClick={tap(answerInApp)}>Answer in app</button>}
                   {can.deny && body.type !== "notice" && (
                     <button type="button" className="button" aria-disabled={blocked} onClick={tap(() => deny(null))}>Deny</button>
                   )}
@@ -215,10 +222,10 @@ export function RequestCard(props: CardProps) {
                     <button type="button" className="button primary" aria-disabled={blocked} onClick={tap(openApp)}>Open app</button>
                   )}
                 </div>
-                {body.type !== "notice" && (can.denyWithNote || can.open) && (
+                {body.type !== "notice" && (can.denyWithNote || (can.open && !appFirst)) && (
                   <div className="row links">
                     {can.denyWithNote && <button ref={noteButton} type="button" className="link" aria-disabled={blocked} onClick={tap(() => void startNote())}>Deny with note</button>}
-                    {can.open && <button type="button" className="link" aria-disabled={blocked} onClick={tap(answerInApp)}>Answer in app</button>}
+                    {can.open && !appFirst && <button type="button" className="link" aria-disabled={blocked} onClick={tap(answerInApp)}>Answer in app</button>}
                   </div>
                 )}
               </>

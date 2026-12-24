@@ -5,7 +5,7 @@
 
 use crate::{
     error,
-    files::{resolve, write_atomic},
+    files::{resolve, write_atomic, write_atomic_as},
 };
 use aw_platform::stable_hash;
 use aw_protocol::{AgentKind, AgentSetup, ConnectionStatus, ErrorCode, SetupPreview, UiError};
@@ -286,6 +286,9 @@ impl Installer {
                 ),
             )
         })?;
+        if let Some(problem) = text.as_deref().and_then(|t| lossy(t, &root)) {
+            return Err(invalid(&path, problem));
+        }
         Ok(Config { path, text, root })
     }
 
@@ -617,6 +620,64 @@ fn parse(text: &str) -> serde_json::Result<Map<String, Value>> {
     }
 }
 
+/// What would get lost by reading and writing this valid JSON, if anything.
+fn lossy(text: &str, root: &Map<String, Value>) -> Option<&'static str> {
+    let (mut keys, mut quoted, mut escaped) = (0, false, false);
+    let mut numbers = vec![];
+    let mut number = String::new();
+    for c in text.chars() {
+        if quoted {
+            quoted = escaped || c != '"';
+            escaped = !escaped && c == '\\';
+        } else if c.is_ascii_digit()
+            || c == '-'
+            || (!number.is_empty() && matches!(c, '.' | 'e' | 'E' | '+'))
+        {
+            number.push(c);
+        } else {
+            if !number.is_empty() {
+                numbers.push(std::mem::take(&mut number));
+            }
+            quoted = c == '"';
+            // Outside of text, a colon always follows a key.
+            keys += usize::from(c == ':');
+        }
+    }
+    if keys != count_keys(root.values()) + root.len() {
+        return Some("has the same key twice in one place");
+    }
+    let is_kept = |n: &String| {
+        let parsed: serde_json::Result<serde_json::Number> = serde_json::from_str(n);
+        parsed.is_ok_and(|parsed| decimal(&parsed.to_string()) == decimal(n))
+    };
+    (!numbers.iter().all(is_kept)).then_some("has a number with more digits than we can keep")
+}
+
+fn count_keys<'a>(values: impl Iterator<Item = &'a Value>) -> usize {
+    values
+        .map(|v| match v {
+            Value::Object(map) => map.len() + count_keys(map.values()),
+            Value::Array(list) => count_keys(list.iter()),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// (negative, digits without outer zeros, exponent), so `1e2` equals `100.0`.
+fn decimal(number: &str) -> (bool, String, i64) {
+    let (mantissa, exponent) = number.split_once(['e', 'E']).unwrap_or((number, "0"));
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{}{fraction}", whole.trim_start_matches('-'));
+    let digits = digits.trim_start_matches('0');
+    let short = digits.trim_end_matches('0');
+    if short.is_empty() {
+        return (false, String::new(), 0);
+    }
+    let exponent: i64 = exponent.parse().unwrap_or(i64::MAX / 2);
+    let shift = (digits.len() - short.len()) as i64 - fraction.len() as i64;
+    (mantissa.starts_with('-'), short.into(), exponent + shift)
+}
+
 fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(BACKUP_SUFFIX);
@@ -635,9 +696,9 @@ fn back_up(config: &Config) -> Result<(), UiError> {
             _ => Ok(()),
         };
     };
-    write_atomic(&backup, text.as_bytes())
-        // Settings can hold keys, so the copy must be as private as the original.
-        .and_then(|()| fs::set_permissions(&backup, fs::metadata(&config.path)?.permissions()))
+    // Settings can hold keys, so the copy must be as private as the original.
+    fs::metadata(&config.path)
+        .and_then(|m| write_atomic_as(&backup, text.as_bytes(), Some(m.permissions())))
         .map_err(|e| io_error(&backup, &e))
 }
 

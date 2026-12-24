@@ -14,18 +14,19 @@ fn is_hidden(c: char) -> bool {
 }
 
 fn is_emoji(c: char) -> bool {
-    matches!(c, '\u{2190}'..='\u{2BFF}' | '\u{1F000}'..='\u{1FAFF}' | '#' | '*' | '0'..='9' | '©' | '®')
+    matches!(c, '\u{2190}'..='\u{2BFF}' | '\u{1F000}'..='\u{1FAFF}' | '©' | '®')
 }
 
 /// Emoji legitimately use two invisible characters: a style mark after the emoji, and a joiner
-/// between two emoji. Line breaks may be CR LF.
+/// between two emoji. Digits, `#` and `*` only take a style mark as keycaps, like 1️⃣. Line breaks
+/// may be CR LF.
 fn is_ordinary_use(prev: Option<char>, c: char, next: Option<char>) -> bool {
     match c {
         '\r' => next == Some('\n'),
+        '\u{FE0F}' if matches!(prev, Some('0'..='9' | '#' | '*')) => next == Some('\u{20E3}'),
         '\u{FE0E}' | '\u{FE0F}' => prev.is_some_and(is_emoji),
         '\u{200D}' => {
-            prev.is_some_and(|p| (is_emoji(p) && !p.is_ascii()) || p == '\u{FE0F}')
-                && next.is_some_and(|n| is_emoji(n) && !n.is_ascii())
+            prev.is_some_and(|p| is_emoji(p) || p == '\u{FE0F}') && next.is_some_and(is_emoji)
         }
         _ => false,
     }
@@ -106,6 +107,7 @@ mod tests {
             "日本語 العربية é",
             "⚠\u{FE0F} ok",
             "👩\u{200D}💻",
+            "1\u{FE0F}\u{20E3} #\u{FE0F}\u{20E3} *\u{FE0F}\u{20E3}",
         ] {
             assert_eq!(reveal(text), text);
             assert!(!has_hidden(text), "{text:?}");
@@ -117,6 +119,14 @@ mod tests {
         assert!(has_hidden("r\u{200D}m"));
         assert!(has_hidden("rm 1\u{200D}2"));
         assert!(has_hidden("a\u{FE0F}"));
+        for text in [
+            "rm file1\u{FE0F}",
+            "#\u{FE0F}x",
+            "*\u{FE0E}",
+            "1\u{FE0E}\u{20E3}",
+        ] {
+            assert!(has_hidden(text), "{text:?}");
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Request, Session } from "@agentwidget/protocol";
-import { requestTitle, reveal, shortPath } from "../logic/text.ts";
+import { requestTitle, reveal } from "../logic/text.ts";
 import { ago, elapsed } from "../logic/time.ts";
 import { useStore } from "./context.tsx";
 import { StateTag } from "./Pet.tsx";
@@ -40,7 +40,7 @@ export function SessionRow({ session, request, now, onReview, lead, name }: {
         <p className="session-title">{name && <span className="session-agent">{name}</span>}<strong>{title}</strong></p>
         <StateTag state={session.state} />
         {step && <p className="session-step">{step}</p>}
-        {session.cwd && name && <p className="session-time">{shortPath(session.cwd)}</p>}
+        {session.cwd && name && <p className="session-time folder">{reveal(session.cwd)}</p>}
         <p className="session-time">{timing(session, request, now)}</p>
         {failed && <p className="session-step" role="alert">Couldn't open it. Switch to the app yourself.</p>}
       </div>

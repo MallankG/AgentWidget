@@ -10,10 +10,10 @@ test("approves a command", async ({ page }) => {
   await addRequest(page);
   await expect(bubble(page)).toContainText("Claude Code · wayfare");
   await expect(bubble(page)).toContainText("npm install zod");
-  await expect(bubble(page)).toContainText("in ~/code/wayfare");
+  await expect(bubble(page)).toContainText("in /Users/sam/code/wayfare");
   await expect(pet(page, "claude-code")).toContainText("Needs you");
   await button(page, "Allow once").click();
-  await expect(bubble(page)).toContainText("Allowed once");
+  await expect(bubble(page)).toContainText("Allow sent");
   expect(await answers(page)).toEqual([["r1", { type: "allow_once" }]]);
   await expect(bubble(page)).toHaveCount(0);
   await expect(pet(page, "claude-code")).toContainText("Working");
@@ -26,7 +26,7 @@ test("denies with a note", async ({ page }) => {
   expect(await callsTo(page, "beginTextInput")).toHaveLength(1);
   await page.keyboard.type("use pnpm");
   await button(page, "Deny and send note").click();
-  await expect(bubble(page)).toContainText("Denied");
+  await expect(bubble(page)).toContainText("Deny sent");
   expect(await answers(page)).toEqual([["r1", { type: "deny", note: "use pnpm" }]]);
   expect(await callsTo(page, "endTextInput")).toHaveLength(1);
 });
@@ -66,7 +66,7 @@ test.describe("risky requests", () => {
     expect(await answers(page)).toEqual([]);
     await button(page, "Hold to allow once").hover();
     await page.mouse.down();
-    await expect(bubble(page)).toContainText("Allowed once");
+    await expect(bubble(page)).toContainText("Allow sent");
     await page.mouse.up();
     expect(await answers(page)).toEqual([["r1", { type: "allow_once" }]]);
   });
@@ -85,7 +85,7 @@ test.describe("risky requests", () => {
     await page.keyboard.press("Space");
     expect(await answers(page)).toEqual([]);
     await page.keyboard.down("Enter");
-    await expect(bubble(page)).toContainText("Allowed once");
+    await expect(bubble(page)).toContainText("Allow sent");
     await page.keyboard.up("Enter");
   });
 
@@ -94,7 +94,7 @@ test.describe("risky requests", () => {
     await expect(button(page, "Yes, allow it once")).toBeFocused();
     await page.waitForTimeout(450);
     await button(page, "Yes, allow it once").click();
-    await expect(bubble(page)).toContainText("Allowed once");
+    await expect(bubble(page)).toContainText("Allow sent");
   });
 });
 
@@ -176,7 +176,7 @@ test("closes calmly when the answer comes too late", async ({ page }) => {
   await page.evaluate(() => window.__mock!.fail("answerRequest", { code: "request_gone", message: "gone" }));
   await button(page, "Allow once").click();
   await expect(bubble(page)).toContainText("Already answered");
-  await expect(bubble(page)).not.toContainText("Allowed");
+  await expect(bubble(page)).not.toContainText("sent");
 });
 
 test("shows a failure and lets the user retry", async ({ page }) => {
@@ -186,7 +186,7 @@ test("shows a failure and lets the user retry", async ({ page }) => {
   await expect(bubble(page).getByRole("alert")).toContainText("didn't go through");
   await page.evaluate(() => window.__mock!.fail("answerRequest", null));
   await button(page, "Try again").click();
-  await expect(bubble(page)).toContainText("Allowed once");
+  await expect(bubble(page)).toContainText("Allow sent");
 });
 
 test("a notice only offers to open the app", async ({ page }) => {
@@ -347,5 +347,5 @@ test("hidden pets still let requests through", async ({ page }) => {
   await expect(page.locator(".pet-button")).toHaveCount(0);
   await addRequest(page);
   await button(page, "Allow once").click();
-  await expect(bubble(page)).toContainText("Allowed once");
+  await expect(bubble(page)).toContainText("Allow sent");
 });

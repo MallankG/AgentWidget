@@ -21,7 +21,7 @@ test("setup: preview, connect, test, disconnect", async ({ page }) => {
   await expect(page.getByText("Your pet is waving.")).toBeVisible();
   await page.getByRole("link", { name: "Answer it here" }).click();
   await page.getByRole("button", { name: "Allow once", exact: true }).click();
-  await expect(page.getByText("Allowed once")).toBeVisible();
+  await expect(page.getByText("Allow sent")).toBeVisible();
   await page.getByRole("link", { name: "Setup" }).click();
   await expect(page.getByText("It works.")).toBeVisible();
 
@@ -114,7 +114,7 @@ test("sessions: answers requests and lists agents", async ({ page }) => {
   await addRequest(page, { body: command("second") });
   await expect(page.locator(".card")).toHaveCount(2);
   await page.locator(".card").nth(1).getByRole("button", { name: "Deny", exact: true }).click();
-  await expect(page.locator(".card").nth(1)).toContainText("Denied");
+  await expect(page.locator(".card").nth(1)).toContainText("Deny sent");
   await expect(page.locator(".card")).toHaveCount(1);
   await removeRequest(page, "r1");
   await expect(page.locator(".card")).toContainText("Already answered");

@@ -7,7 +7,7 @@ import { Hold } from "../src/logic/guard.ts";
 import { allowedIds, arrivals, EMPTY_QUEUE, queuePosition, reduceQueue, type QueueState } from "../src/logic/queue.ts";
 import { groupByAgent, mostUrgent, sortSessions } from "../src/logic/sessions.ts";
 import { createStore, newerSnapshot } from "../src/logic/store.ts";
-import { requestTitle, reveal, shortPath } from "../src/logic/text.ts";
+import { requestTitle, reveal } from "../src/logic/text.ts";
 import { ago, elapsed } from "../src/logic/time.ts";
 import { petSize } from "../src/overlay/Overlay.tsx";
 import { toAnswers } from "../src/ui/Questions.tsx";
@@ -57,10 +57,15 @@ describe("text", () => {
     expect(reveal(text)).toBe(text);
     expect(reveal("a\r\nb")).toBe("a\r\nb");
   });
-  it("shortens home folders only at the start", () => {
-    expect(shortPath("/Users/sam/code/app")).toBe("~/code/app");
-    expect(shortPath("C:\\Users\\sam\\code")).toBe("~\\code");
-    expect(shortPath("/srv/home/sam/x")).toBe("/srv/home/sam/x");
+  it("allows a style mark after a digit only as part of a keycap", () => {
+    expect(reveal("1\uFE0F\u20E3 #\uFE0F\u20E3")).toBe("1\uFE0F\u20E3 #\uFE0F\u20E3");
+    expect(reveal("rm 1\uFE0F *\uFE0F")).toBe("rm 1⟦U+FE0F⟧ *⟦U+FE0F⟧");
+  });
+  it("says a tool we cannot approve is answered in its app", () => {
+    const body = { type: "tool" as const, tool: "AskUserQuestion", input: "{}" };
+    const { capabilities } = request("r", 0);
+    expect(requestTitle(request("r", 0, { body }))).toBe("Wants to use a tool");
+    expect(requestTitle(request("r", 0, { body, capabilities: { ...capabilities, approve: false } }))).toBe("Needs your answer in its app");
   });
   it("tells a new file from an edit", () => {
     const edit = (before: string | null) => requestTitle(request("r", 0, { body: { type: "file_edit", path: "a", before, after: "b" } }));
@@ -86,6 +91,22 @@ describe("diff", () => {
   it("handles a new file and no change", () => {
     expect(diffLines("", "a\n")).toEqual([{ kind: "add", lines: ["a"] }]);
     expect(diffLines("a", "a")).toEqual([{ kind: "same", lines: ["a"] }]);
+  });
+  it("shows a change to only the final newline", () => {
+    const bare = "b\n\\ No newline at the end";
+    expect(diffLines("a\nb\n", "a\nb")).toEqual([
+      { kind: "same", lines: ["a"] }, { kind: "del", lines: ["b"] }, { kind: "add", lines: [bare] },
+    ]);
+    expect(diffLines("a\nb", "a\nb\n")).toEqual([
+      { kind: "same", lines: ["a"] }, { kind: "del", lines: [bare] }, { kind: "add", lines: ["b"] },
+    ]);
+    expect(diffLines("a", "a\n\n").map((r) => r.kind)).toEqual(["del", "add"]);
+  });
+  it("shows a change to only the line endings, but not the usual ones of a Windows file", () => {
+    expect(diffLines("a\r\n", "a\n")).toEqual([{ kind: "del", lines: ["a\r"] }, { kind: "add", lines: ["a"] }]);
+    expect(diffLines("a\r\nb\r\n", "a\r\nc\r\n")).toEqual([
+      { kind: "same", lines: ["a"] }, { kind: "del", lines: ["b"] }, { kind: "add", lines: ["c"] },
+    ]);
   });
   it("keeps patch lines exactly", () => {
     const patch = "*** Begin Patch\n*** Update File: a.ts\n@@\n-old\n+new\n ctx\n*** End Patch";

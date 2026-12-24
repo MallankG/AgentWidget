@@ -32,6 +32,7 @@ describe("which buttons show", () => {
     ["approve only", { approve: true }, ["Allow once"]],
     ["no note", { approve: true, deny: true }, ["Allow once", "Deny"]],
     ["open only", { open: true }, ["Answer in app"]],
+    ["no approve", { deny: true, denyWithNote: true, open: true }, ["Answer in app", "Deny", "Deny with note"]],
   ])("%s", (_, capabilities, expected) => {
     setup({ capabilities: can(capabilities) });
     expect(names()).toEqual(expected);
@@ -70,10 +71,10 @@ describe("answering", () => {
     fireEvent.click(button("Deny"));
     await pass(3000);
     expect(onAnswer).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Allowed once")).toBeNull();
+    expect(screen.queryByText("Allow sent")).toBeNull();
     reply();
     await pass(0);
-    expect(screen.getByText("Allowed once")).toBeTruthy();
+    expect(screen.getByText("Allow sent")).toBeTruthy();
     await pass(900);
     expect(onClosed).toHaveBeenCalledWith("answered", false);
   });
@@ -107,7 +108,7 @@ describe("answering", () => {
     fireEvent.click(button("Try again"));
     await pass(0);
     expect(onAnswer.mock.calls).toEqual([[{ type: "deny", note: null }], [{ type: "deny", note: null }]]);
-    expect(screen.getByText("Denied")).toBeTruthy();
+    expect(screen.getByText("Deny sent")).toBeTruthy();
   });
 
   it("denies with a trimmed note, and borrows the keyboard only meanwhile", async () => {
@@ -161,9 +162,10 @@ describe("risky requests", () => {
   const allow = () => button(/Hold to allow once|Keep holding/);
 
   it("names the risk in plain words", () => {
-    setup({ risks: ["deletes", "force_push", "pipes_to_shell", "elevated", "hidden_text"] });
+    setup({ risks: ["deletes", "force_push", "pipes_to_shell", "elevated", "hidden_text", "unchecked"] });
     expect(screen.getByRole("list", { name: "Be careful" }).textContent)
-      .toBe("Deletes filesOverwrites shared codeDownloads and runs codeRuns as adminHas hidden characters");
+      .toBe("Deletes filesOverwrites shared codeDownloads and runs codeRuns as adminHas hidden charactersToo long to check");
+    expect(allow()).toBeTruthy();
   });
 
   it("needs a full hold", async () => {
@@ -222,6 +224,23 @@ describe("risky requests", () => {
     update({ gone: true });
     await pass(3000);
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe("paths", () => {
+  const lone = (selector: string) => document.querySelector(selector)!.textContent;
+  it("shows the request's own folder in full, not the session's", () => {
+    setup({ cwd: "/home/root2/.ssh" }, { session: MockBridge.session({ cwd: "/home/sam/code" }) });
+    expect(lone(".where")).toBe("in /home/root2/.ssh");
+  });
+  it("shows no folder when the request names none", () => {
+    setup({ cwd: null });
+    expect(document.querySelector(".where")).toBeNull();
+  });
+  it("shows a file path exactly", () => {
+    setup({ body: { type: "file_edit", path: "/Users/Shared/a  b.ts", before: "a\r\n", after: "a\n" } });
+    expect(lone(".path")).toBe("/Users/Shared/a  b.ts");
+    expect(lone(".diff")).toBe("Removed: - a⟦U+000D⟧Added: + a");
   });
 });
 

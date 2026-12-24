@@ -156,19 +156,24 @@ fn failure(event: &Value) -> String {
         .and_then(Value::as_str)
         .or_else(|| error?.get("message")?.as_str())
         .unwrap_or("unknown");
-    let label = match kind {
-        "rate_limit" => "Rate limit reached",
-        "authentication_failed" | "oauth_org_not_allowed" | "cloud_credential_error" => {
-            "Sign-in failed"
-        }
-        "billing_error" | "account_on_hold" => "Billing problem",
-        "server_error" => "Server error",
-        "max_output_tokens" => "Reply was too long",
-        "unknown" | "" => "Turn failed",
-        other => return one_line(&format!("Error: {}", other.replace('_', " ")), STEP_CHARS),
-    };
-    label.to_owned()
+    match FAILURES.iter().find(|(k, _)| *k == kind) {
+        Some((_, label)) => (*label).to_owned(),
+        None => one_line(&format!("Error: {}", kind.replace('_', " ")), STEP_CHARS),
+    }
 }
+
+const FAILURES: &[(&str, &str)] = &[
+    ("rate_limit", "Rate limit reached"),
+    ("authentication_failed", "Sign-in failed"),
+    ("oauth_org_not_allowed", "Sign-in failed"),
+    ("cloud_credential_error", "Sign-in failed"),
+    ("billing_error", "Billing problem"),
+    ("account_on_hold", "Billing problem"),
+    ("server_error", "Server error"),
+    ("max_output_tokens", "Reply was too long"),
+    ("unknown", "Turn failed"),
+    ("", "Turn failed"),
+];
 
 /// Short human text for the current step, e.g. "Editing auth.ts".
 pub fn step_for(tool: &ToolCall) -> String {
@@ -224,6 +229,38 @@ pub fn step_for(tool: &ToolCall) -> String {
     one_line(&step, STEP_CHARS)
 }
 
+/// The same step without file names, commands or tool names, for the browser. Anything not
+/// known to be harmless is left out.
+pub fn generic_step(step: &str) -> Option<&'static str> {
+    const FIXED: &[&str] = &[
+        "Thinking",
+        "Running a subagent",
+        "Reading files",
+        "Reading a web page",
+        "Searching files",
+        "Searching the web",
+        "Planning",
+        "Asking a question",
+        "Presenting a plan",
+        "Waiting for approval",
+        "Waiting in its app",
+    ];
+    const DETAILED: &[(&str, &str)] = &[
+        ("Running ", "Running a command"),
+        ("Editing ", "Editing a file"),
+        ("Writing ", "Writing a file"),
+        ("Reading ", "Reading a file"),
+        ("Using ", "Using a tool"),
+        ("Error: ", "Turn failed"),
+    ];
+    let fixed = FIXED.iter().chain(FAILURES.iter().map(|(_, label)| label));
+    let detailed = DETAILED.iter().filter(|(start, _)| step.starts_with(start));
+    let mut found = fixed
+        .filter(|f| **f == step)
+        .chain(detailed.map(|(_, generic)| generic));
+    found.next().copied()
+}
+
 fn patched_files(patch: &str) -> Vec<&str> {
     patch
         .lines()
@@ -255,76 +292,157 @@ fn body_for(agent: AgentKind, tool: &ToolCall) -> RequestBody {
     })
 }
 
+/// Fields we know are handled one by one. Every other field is shown as it is, or makes the
+/// whole request fall back to the raw view.
 fn known_body(agent: AgentKind, tool: &ToolCall) -> Option<RequestBody> {
     let input = tool.input.as_object()?;
     let get = |key: &str| input.get(key).and_then(Value::as_str).map(str::to_owned);
-    let is_on = |key: &str| input.get(key) == Some(&Value::Bool(true));
     match (agent, tool.name.as_str()) {
-        (_, "Bash") | (AgentKind::ClaudeCode, "PowerShell") => {
-            let mut reason = get("description").filter(|r| !r.trim().is_empty());
-            let mut add = |note: &str| {
-                reason = Some(match reason.take() {
-                    Some(r) => format!("{r}\n{note}"),
-                    None => note.to_owned(),
-                });
-            };
-            if is_on("dangerouslyDisableSandbox") {
-                add("Runs outside the sandbox.");
-            }
-            if let Some(wanted) = get("sandbox_permissions") {
-                add(&format!("Sandbox permission: {wanted}"));
-            }
-            Some(RequestBody::Command {
-                command: get("command")?,
-                reason,
+        (_, "Bash") | (AgentKind::ClaudeCode, "PowerShell") => Some(RequestBody::Command {
+            command: get("command")?,
+            reason: reason(input),
+        }),
+        // `description` says why Codex asks. It changes nothing about the patch.
+        (AgentKind::Codex, "apply_patch") if has_only(input, &["command", "description"]) => {
+            Some(RequestBody::Patch {
+                patch: get("command")?,
             })
         }
-        (AgentKind::Codex, "apply_patch") => Some(RequestBody::Patch {
-            patch: get("command")?,
-        }),
-        (AgentKind::ClaudeCode, "Write") => Some(RequestBody::FileEdit {
-            path: get("file_path")?,
-            before: None,
-            after: get("content")?,
-        }),
-        // With replace_all the change reaches further than the text shows, so show it raw.
-        (AgentKind::ClaudeCode, "Edit") if !is_on("replace_all") => Some(RequestBody::FileEdit {
-            path: get("file_path")?,
-            before: Some(get("old_string")?),
-            after: get("new_string")?,
-        }),
-        (AgentKind::ClaudeCode, "ExitPlanMode") => Some(RequestBody::Plan { plan: get("plan")? }),
-        (AgentKind::ClaudeCode, "AskUserQuestion") => {
+        (AgentKind::ClaudeCode, "Write") if has_only(input, &["file_path", "content"]) => {
+            Some(RequestBody::FileEdit {
+                path: get("file_path")?,
+                before: None,
+                after: get("content")?,
+            })
+        }
+        (AgentKind::ClaudeCode, "Edit") => {
+            let mut input = input.clone();
+            // With replace_all the change reaches further than the text shows, so only the
+            // default may go unmentioned.
+            if input.get("replace_all") == Some(&Value::Bool(false)) {
+                input.shift_remove("replace_all");
+            }
+            has_only(&input, &["file_path", "old_string", "new_string"]).then_some(())?;
+            Some(RequestBody::FileEdit {
+                path: get("file_path")?,
+                before: Some(get("old_string")?),
+                after: get("new_string")?,
+            })
+        }
+        (AgentKind::ClaudeCode, "ExitPlanMode") => {
+            let mut plan = get("plan")?;
+            // `planFilePath` is only where Claude Code keeps this same text.
+            let others = others(input, &["plan", "planFilePath"]);
+            if !others.is_empty() {
+                plan.push_str("\n\nAlso in this request:\n");
+                plan.push_str(&others.join("\n"));
+            }
+            Some(RequestBody::Plan { plan })
+        }
+        // `metadata` is documented as analytics that is not shown to the user.
+        (AgentKind::ClaudeCode, "AskUserQuestion")
+            if has_only(input, &["questions", "metadata"]) =>
+        {
             let questions = input.get("questions")?.as_array()?;
-            let questions: Option<Vec<_>> = questions.iter().map(question).collect();
-            questions
-                .filter(|q| !q.is_empty())
-                .map(|questions| RequestBody::Questions { questions })
+            let questions: Vec<_> = questions.iter().map(question).collect::<Option<_>>()?;
+            let texts = questions.iter().map(|q| q.question.as_str());
+            (!questions.is_empty() && all_differ(texts))
+                .then_some(RequestBody::Questions { questions })
         }
         _ => None,
     }
 }
 
+fn has_only(input: &Map<String, Value>, known: &[&str]) -> bool {
+    input.keys().all(|k| known.contains(&k.as_str()))
+}
+
+/// `key: value` for every field that is not in `known`.
+fn others(input: &Map<String, Value>, known: &[&str]) -> Vec<String> {
+    let others = input.iter().filter(|(k, _)| !known.contains(&k.as_str()));
+    others.map(|(k, v)| line(k, v)).collect()
+}
+
+fn line(key: &str, value: &Value) -> String {
+    match value {
+        Value::String(text) => format!("{key}: {text}"),
+        other => format!("{key}: {other}"),
+    }
+}
+
+/// The agent's reason, then everything else that says how the command will run.
+fn reason(input: &Map<String, Value>) -> Option<String> {
+    let mut lines = vec![];
+    let description = input.get("description");
+    if let Some(Value::String(text)) = description {
+        if !text.trim().is_empty() {
+            lines.push(text.clone());
+        }
+    }
+    for (key, value) in input {
+        lines.push(match (key.as_str(), value) {
+            ("command", _) | ("description", Value::String(_) | Value::Null) => continue,
+            // Off is the default.
+            ("run_in_background" | "dangerouslyDisableSandbox", Value::Bool(false)) => continue,
+            ("run_in_background", Value::Bool(true)) => "Runs in the background.".into(),
+            ("dangerouslyDisableSandbox", Value::Bool(true)) => "Runs outside the sandbox.".into(),
+            ("sandbox_permissions", Value::String(wanted)) => {
+                format!("Sandbox permission: {wanted}")
+            }
+            _ => line(key, value),
+        });
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// Compares what the user will see, so an answer always belongs to exactly one text.
+fn all_differ<'a>(texts: impl Iterator<Item = &'a str>) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    texts.map(reveal).all(|t| seen.insert(t))
+}
+
+/// None if anything in it is unknown, or if two options look the same.
 fn question(value: &Value) -> Option<Question> {
+    let known = ["question", "header", "options", "multiSelect"];
+    has_only(value.as_object()?, &known).then_some(())?;
     let options = match value.get("options") {
         Some(options) => options
             .as_array()?
             .iter()
-            .map(|o| {
-                Some(QuestionOption {
-                    label: text(o, "label")?,
-                    description: text(o, "description"),
-                })
-            })
-            .collect::<Option<Vec<_>>>()?,
+            .map(option)
+            .collect::<Option<_>>()?,
         None => vec![],
     };
+    let options: Vec<QuestionOption> = options;
+    all_differ(options.iter().map(|o| o.label.as_str())).then_some(())?;
     Some(Question {
         question: text(value, "question")?,
-        header: text(value, "header"),
+        header: optional(value, "header")?,
         options,
-        multi_select: value.get("multiSelect") == Some(&Value::Bool(true)),
+        multi_select: match value.get("multiSelect") {
+            None | Some(Value::Null) => false,
+            Some(multi) => multi.as_bool()?,
+        },
     })
+}
+
+fn option(value: &Value) -> Option<QuestionOption> {
+    has_only(value.as_object()?, &["label", "description", "preview"]).then_some(())?;
+    let details = [optional(value, "description")?, optional(value, "preview")?];
+    let details: Vec<_> = details.into_iter().flatten().collect();
+    Some(QuestionOption {
+        label: text(value, "label")?,
+        description: (!details.is_empty()).then(|| details.join("\n")),
+    })
+}
+
+/// `Some(None)` if the field is missing, None if it is not text.
+fn optional(value: &Value, key: &str) -> Option<Option<String>> {
+    match value.get(key) {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::String(text)) => Some(Some(text.clone())),
+        Some(_) => None,
+    }
 }
 
 /// What a session of this agent supports in general. `open` is filled in elsewhere.
@@ -344,9 +462,9 @@ impl Answerable {
         let body = body_for(agent, &tool);
         Self {
             agent,
-            tool,
             shown: shown(&body),
-            risks: crate::risk::assess(&body),
+            risks: crate::risk::assess(&body, &tool.input),
+            tool,
             body,
         }
     }

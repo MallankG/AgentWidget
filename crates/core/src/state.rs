@@ -125,7 +125,10 @@ pub enum Presence {
 struct Local {
     agent: AgentKind,
     title: String,
+    /// Where the main agent is now, for display.
     cwd: Option<String>,
+    /// Where it was started, exactly as the agent wrote it.
+    folder: Option<String>,
     base: Base,
     step: Option<String>,
     started_at: u64,
@@ -253,14 +256,11 @@ impl Store {
             session.origin = hook.origin.clone();
             session.can_open = hook.can_open;
         }
-        if session.cwd.is_none() {
-            if let Some(cwd) = &hook.update.cwd {
-                session.title = title_from(cwd);
-                session.cwd = Some(reveal(cwd).into_owned());
-            }
-        }
-
         let update = hook.update;
+        if let Some(cwd) = &update.cwd {
+            session.moved_to(cwd, &update, is_late);
+        }
+        let cwd = update.cwd.as_deref().map(|c| reveal(c).into_owned());
         if update.phase == Phase::ToolEnd {
             if let Some(tool) = &update.tool {
                 self.tool_went_ahead(&id, &update.subagent, tool);
@@ -287,11 +287,11 @@ impl Store {
         }
 
         if let Phase::Attention(message) = &update.phase {
-            self.attention(now, &id, hook.agent, message);
+            self.attention(now, &id, hook.agent, cwd.clone(), message);
         }
         match (hook.answerable, reply) {
             (Some(ask), Some(reply)) => {
-                self.ask(now, &id, update.subagent, ask, reply, hook.is_test)
+                self.ask(now, &id, (update.subagent, cwd), ask, reply, hook.is_test)
             }
             _ => None,
         }
@@ -386,7 +386,14 @@ impl Store {
         self.do_not_disturb || self.paused || self.muted.contains(&agent)
     }
 
-    fn attention(&mut self, now: u64, id: &str, agent: AgentKind, message: &str) {
+    fn attention(
+        &mut self,
+        now: u64,
+        id: &str,
+        agent: AgentKind,
+        cwd: Option<String>,
+        message: &str,
+    ) {
         let already = self.requests.iter().any(|p| p.request.session_id == id);
         let native = self.local(id).native;
         if already || native == Some(Native::Chosen) {
@@ -396,11 +403,11 @@ impl Store {
             self.local(id).native = Some(Native::LetGo);
             return;
         }
-        self.notice(now, id, message);
+        self.notice(now, id, cwd, message);
     }
 
     /// Points the user to the agent's own app.
-    fn notice(&mut self, now: u64, id: &str, message: &str) {
+    fn notice(&mut self, now: u64, id: &str, cwd: Option<String>, message: &str) {
         let session = self.local(id);
         let (agent, open) = (session.agent, session.can_open);
         let body = RequestBody::Notice {
@@ -411,8 +418,9 @@ impl Store {
                 id: new_id(),
                 session_id: id.to_owned(),
                 agent,
+                cwd,
                 created_at: now,
-                risks: crate::risk::assess(&body),
+                risks: crate::risk::assess(&body, &Value::Null),
                 body: adapters::shown(&body),
                 capabilities: Capabilities {
                     open,
@@ -430,7 +438,7 @@ impl Store {
         &mut self,
         now: u64,
         id: &str,
-        subagent: Option<String>,
+        (subagent, cwd): (Option<String>, Option<String>),
         ask: Answerable,
         reply: Reply,
         is_test: bool,
@@ -451,6 +459,7 @@ impl Store {
             id: new_id(),
             session_id: id.to_owned(),
             agent: ask.agent,
+            cwd,
             created_at: now,
             body: ask.shown.clone(),
             risks: ask.risks.clone(),
@@ -606,7 +615,8 @@ impl Store {
             // Its prompt only appears now, so tell the user where to go. One notice is enough,
             // and other requests of the session are still answerable here.
             if !self.requests.iter().any(|p| p.request.session_id == id) {
-                self.notice(now, &id, "Waiting for your answer in Codex");
+                let cwd = self.local(&id).cwd.clone();
+                self.notice(now, &id, cwd, "Waiting for your answer in Codex");
             }
         }
 
@@ -655,7 +665,7 @@ impl Store {
             .filter(|(_, s)| {
                 s.agent == AgentKind::Codex && s.origin.agent_pid.is_none() && !s.is_test
             })
-            .map(|(id, s)| (id.clone(), s.cwd.clone()))
+            .map(|(id, s)| (id.clone(), s.folder.clone()))
             .collect()
     }
 
@@ -777,15 +787,15 @@ impl Store {
 
 impl Local {
     fn new(now: u64, hook: &Hook) -> Self {
-        let cwd = hook.update.cwd.as_deref();
         Self {
             agent: hook.agent,
-            title: match cwd {
-                _ if hook.is_test => "Test request".into(),
-                Some(cwd) => title_from(cwd),
-                None => "Session".into(),
+            title: if hook.is_test {
+                "Test request".into()
+            } else {
+                "Session".into()
             },
-            cwd: cwd.map(|c| reveal(c).into_owned()),
+            cwd: None,
+            folder: None,
             base: Base::Idle,
             step: None,
             started_at: now,
@@ -799,6 +809,22 @@ impl Local {
             native: None,
             calls: vec![],
             is_test: hook.is_test,
+        }
+    }
+
+    fn moved_to(&mut self, cwd: &str, update: &Update, is_late: bool) {
+        let is_start = update.phase == Phase::Start;
+        if self.folder.is_none() || (is_start && self.folder.as_deref() != Some(cwd)) {
+            if self.folder.is_none() && !self.is_test {
+                self.title = title_from(cwd);
+            }
+            self.folder = Some(cwd.to_owned());
+            self.seen_here = false;
+            self.missed = 0;
+        }
+        // Subagents can work in folders of their own.
+        if self.cwd.is_none() || (update.subagent.is_none() && !is_late) {
+            self.cwd = Some(reveal(cwd).into_owned());
         }
     }
 

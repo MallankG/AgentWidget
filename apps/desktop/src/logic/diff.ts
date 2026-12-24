@@ -14,13 +14,27 @@ const split = (text: string): string[] => {
   return lines;
 };
 
+/** No real line contains a line break, so this can never match, or be faked by, content. */
+const NO_NEWLINE = "\n\\ No newline at the end";
+const allCrlf = (text: string) => !/(?<!\r)\n/.test(text);
+
 /** Above this many cells we show "all old, then all new" rather than freeze. */
 const MAX_CELLS = 4_000_000;
 
 /** Line by line difference. Never drops a line of either side. */
 export function diffLines(before: string, after: string): Run[] {
+  // Line endings of a plain Windows file are not news; a change of line endings is.
+  if (allCrlf(before) && allCrlf(after)) {
+    before = before.replaceAll("\r\n", "\n");
+    after = after.replaceAll("\r\n", "\n");
+  }
   const a = split(before);
   const b = split(after);
+  // Only when the two sides differ here: most edits are fragments without one.
+  if (before.endsWith("\n") !== after.endsWith("\n")) {
+    const bare = before.endsWith("\n") ? b : a;
+    if (bare.length) bare[bare.length - 1] += NO_NEWLINE;
+  }
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let end = 0;

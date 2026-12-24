@@ -2,7 +2,7 @@
 //! the browser's native host. No message can carry an answer, so only the app window decides.
 
 use crate::{
-    adapters::Phase,
+    adapters::{generic_step, Phase},
     app::Shared,
     state::{is_web, Hook},
 };
@@ -144,6 +144,12 @@ impl<'a> WebConnection<'a> {
             let snapshot = snapshots.borrow_and_update().clone();
             let mut sessions = snapshot.sessions.clone();
             sessions.retain(|s| !is_web(s.agent));
+            // The browser only needs to know who is busy, not with what.
+            for session in &mut sessions {
+                session.cwd = None;
+                let step = session.step.as_deref().and_then(generic_step);
+                session.step = step.map(Into::into);
+            }
             if last_sent.as_ref() != Some(&sessions) {
                 let message = ServerMessage::WebSnapshot {
                     revision: snapshot.revision,
