@@ -1,0 +1,9 @@
+node_modules/
+target/
+dist/
+*.log
+test-results/
+playwright-report/
+.DS_Store
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
