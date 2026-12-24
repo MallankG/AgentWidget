@@ -353,4 +353,6 @@ pub enum ServerMessage {
     },
     /// To the web role only.
     FocusTab { tab_id: i64 },
+    /// Never sent by the app. The native host tells the browser that the app is not running.
+    DesktopClosed,
 }

@@ -634,9 +634,14 @@ async fn the_browser_host_survives_app_restarts() {
     let opener = Arc::new(FakeOpener::default());
     let start = || App::start(config(tmp.path(), HELPER, clock.clone(), opener.clone()));
 
+    let closed = json!({ "kind": "desktop_closed" });
+
     // The app is not running yet.
     let mut browser = Browser::start(&tmp.path().join("aw"), &["native-host"]);
+    assert_eq!(browser.receive().await, closed);
     browser.send(&tabs("Early")).await;
+    // Time for two more failed tries, which must stay silent.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
     let app = start().await.unwrap();
     until(&app, |s| s.sessions.len() == 1).await;
     let event = json!({ "session_id": "s", "hook_event_name": "UserPromptSubmit" });
@@ -648,18 +653,22 @@ async fn the_browser_host_survives_app_restarts() {
     .await
     .says_nothing()
     .await;
-    let full = browser
+    let next = browser.receive().await;
+    assert_eq!(next["kind"], "web_snapshot");
+    browser
         .receive_until(|m| m["sessions"].as_array().is_some_and(|s| s.len() == 1))
         .await;
 
     app.stop().await;
-    let empty = browser.receive_until(|m| m["sessions"] == json!([])).await;
-    assert!(empty["revision"].as_u64() > full["revision"].as_u64());
+    assert_eq!(browser.receive().await, closed);
 
     // Tabs are told again without the browser doing anything.
     let app = start().await.unwrap();
     let snapshot = until(&app, |s| s.sessions.len() == 1).await;
     assert!(snapshot.extension_connected);
+    assert_eq!(browser.receive().await["kind"], "web_snapshot");
+    app.stop().await;
+    assert_eq!(browser.receive().await, closed);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -804,6 +813,28 @@ mod raw_socket {
         UnixStream::connect(&path).await.unwrap();
         app.stop().await;
         assert!(!path.exists());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_browser_host_decides_itself_that_the_app_is_closed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("aw");
+        let path = PathBuf::from(aw_platform::paths::socket_path(&home));
+        aw_platform::security::ensure_private_dir(&home).unwrap();
+        aw_platform::security::ensure_private_dir(path.parent().unwrap()).unwrap();
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let mut browser = Browser::start(&home, &["native-host"]);
+        let (mut app, _) = timeout(LONG, listener.accept()).await.unwrap().unwrap();
+        let lines = concat!(
+            r#"{"kind":"desktop_closed"}"#,
+            "\n",
+            r#"{"kind":"focus_tab","tabId":1}"#,
+            "\n"
+        );
+        app.write_all(lines.as_bytes()).await.unwrap();
+        assert_eq!(browser.receive().await["kind"], "focus_tab");
+        drop(app);
+        assert_eq!(browser.receive().await["kind"], "desktop_closed");
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -110,6 +110,18 @@ enum Native {
     LetGo,
 }
 
+/// What the running programs say about a session whose own process is unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    /// The agent runs in the session's folder.
+    Here,
+    /// The agent runs, but only in other folders.
+    Elsewhere,
+    /// The agent runs, in a folder we cannot compare.
+    Somewhere,
+    Nowhere,
+}
+
 struct Local {
     agent: AgentKind,
     title: String,
@@ -121,6 +133,10 @@ struct Local {
     last_activity_at: u64,
     last_sent_at: u64,
     origin: Origin,
+    /// The agent was once seen running in the session's folder.
+    seen_here: bool,
+    /// Checks in a row that found no agent for this session.
+    missed: u8,
     can_open: bool,
     native: Option<Native>,
     /// Started and not yet finished tool calls, oldest first. Permission requests carry no call
@@ -627,6 +643,41 @@ impl Store {
         }
     }
 
+    pub fn was_seen_here(&self, id: &str) -> bool {
+        self.sessions.get(id).is_some_and(|s| s.seen_here)
+    }
+
+    /// (session, folder) of Codex sessions behind the shared server, where only the folder can
+    /// tell which terminal they belong to.
+    pub fn shared_codex_sessions(&self) -> Vec<(String, Option<String>)> {
+        self.sessions
+            .iter()
+            .filter(|(_, s)| {
+                s.agent == AgentKind::Codex && s.origin.agent_pid.is_none() && !s.is_test
+            })
+            .map(|(id, s)| (id.clone(), s.cwd.clone()))
+            .collect()
+    }
+
+    /// Ends the session after two checks in a row without an agent. A terminal can also work in
+    /// another folder than its own (`codex --cd`), so an empty folder only counts if the agent
+    /// was there before.
+    pub fn codex_checked(&mut self, now: u64, id: &str, presence: Presence) {
+        let Some(session) = self.sessions.get_mut(id) else {
+            return;
+        };
+        session.seen_here |= presence == Presence::Here;
+        let is_missing = match presence {
+            Presence::Here | Presence::Somewhere => false,
+            Presence::Elsewhere => session.seen_here,
+            Presence::Nowhere => true,
+        };
+        session.missed = if is_missing { session.missed + 1 } else { 0 };
+        if session.missed >= 2 && session.origin.agent_pid.is_none() {
+            self.end_session(now, id);
+        }
+    }
+
     // ---- browser ---------------------------------------------------------
 
     pub fn web_connected(&mut self, connection: u64) {
@@ -742,6 +793,8 @@ impl Local {
             last_activity_at: now,
             last_sent_at: 0,
             origin: hook.origin.clone(),
+            seen_here: false,
+            missed: 0,
             can_open: hook.can_open,
             native: None,
             calls: vec![],

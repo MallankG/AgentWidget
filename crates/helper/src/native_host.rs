@@ -44,16 +44,15 @@ pub fn run() {
 
 async fn relay(home: &Path, mut tabs: mpsc::UnboundedReceiver<Tabs>) {
     let mut last_tabs: Option<Tabs> = None;
+    let mut told_closed = false;
     loop {
         if let Ok(stream) = ipc::connect(home).await {
-            let revision = talk(stream, &mut tabs, &mut last_tabs).await;
-            // The app closed, so its agents are no longer known.
-            if let Some(revision) = revision {
-                to_browser(&ServerMessage::WebSnapshot {
-                    revision: revision + 1,
-                    sessions: vec![],
-                });
-            }
+            talk(stream, &mut tabs, &mut last_tabs).await;
+            told_closed = false;
+        }
+        if !told_closed {
+            to_browser(&ServerMessage::DesktopClosed);
+            told_closed = true;
         }
         let wait = sleep(RETRY);
         tokio::pin!(wait);
@@ -66,15 +65,14 @@ async fn relay(home: &Path, mut tabs: mpsc::UnboundedReceiver<Tabs>) {
     }
 }
 
-/// Runs until the app hangs up. Returns the last revision it sent, if any.
+/// Runs until the app hangs up.
 async fn talk(
     stream: Stream,
     tabs: &mut mpsc::UnboundedReceiver<Tabs>,
     last_tabs: &mut Option<Tabs>,
-) -> Option<u64> {
+) -> Option<()> {
     let (reader, mut writer) = tokio::io::split(stream);
     let mut lines = BufReader::new(reader).lines();
-    let mut last_revision = None;
 
     let hello = ClientMessage::WebHello {
         v: PROTOCOL_VERSION,
@@ -86,22 +84,18 @@ async fn talk(
     loop {
         tokio::select! {
             line = lines.next_line() => {
-                let Ok(Some(line)) = line else { return last_revision };
-                match serde_json::from_str(&line) {
-                    Ok(message @ ServerMessage::WebSnapshot { revision, .. }) => {
-                        last_revision = Some(revision);
-                        to_browser(&message);
-                    }
-                    Ok(message @ ServerMessage::FocusTab { .. }) => to_browser(&message),
-                    _ => {}
+                let line = line.ok()??;
+                if let Ok(
+                    message @ (ServerMessage::WebSnapshot { .. } | ServerMessage::FocusTab { .. }),
+                ) = serde_json::from_str(&line)
+                {
+                    to_browser(&message);
                 }
             }
             Some(sessions) = tabs.recv() => {
                 *last_tabs = Some(sessions.clone());
                 let message = ClientMessage::WebSessions { sessions };
-                if to_app(&mut writer, &message).await.is_none() {
-                    return last_revision;
-                }
+                to_app(&mut writer, &message).await?;
             }
         }
     }

@@ -15,8 +15,10 @@ const web: WebSession = { tabId: 12, agent: "chatgpt-web", title: "Trip ideas", 
 
 describe("parseNativeIn", () => {
   it("reads the shared fixtures, and nothing that is not for the extension", () => {
-    const kinds = (fixture("server-messages.json") as unknown[]).map((m) => parseNativeIn(m)?.kind ?? null);
-    expect(kinds).toEqual([null, "web_snapshot", "focus_tab"]);
+    const messages = fixture("server-messages.json") as { kind: string }[];
+    expect(messages.map((m) => m.kind)).toEqual(expect.arrayContaining(["reply", "web_snapshot", "focus_tab"]));
+    for (const m of messages) expect(parseNativeIn(m)?.kind ?? null).toBe(m.kind === "reply" ? null : m.kind);
+    expect(parseNativeIn({ kind: "desktop_closed", more: 1 })).toEqual({ kind: "desktop_closed" });
   });
   it("keeps only what the popup shows: no folder and no way to approve", () => {
     expect(parseNativeIn({ kind: "web_snapshot", revision: 1, sessions: [session] })).toEqual({
@@ -133,6 +135,27 @@ describe("NativeLink", () => {
     vi.advanceTimersByTime(ANSWER_WITHIN_MS * 2);
     expect(link.status).toBe("off");
     expect(ports).toHaveLength(1);
+  });
+  it("follows the desktop app as it closes and opens, on the same port", () => {
+    link.start([]);
+    port().say({ kind: "desktop_closed" });
+    expect(link.status).toBe("not_running");
+    port().say(snapshot);
+    port().say({ kind: "desktop_closed" });
+    expect(link.status).toBe("not_running");
+    port().say({ kind: "focus_tab", tabId: 1 }); // only a snapshot means connected
+    expect(link.status).toBe("not_running");
+    link.update([web]);
+    expect(port().sent.at(-1)).toEqual({ kind: "web_sessions", sessions: [web] });
+    port().say(snapshot);
+    expect(link.status).toBe("connected");
+    expect(statuses).toEqual(["connecting", "not_running", "connected", "not_running", "connected"]);
+    expect([ports.length, port().closed, waits]).toEqual([1, false, []]);
+  });
+  it("still backs off when a helper says the app is closed and then dies", () => {
+    link.start([]);
+    for (let i = 0; i < 3; i++) { port().say({ kind: "desktop_closed" }); port().die(); link.retry(); }
+    expect(waits).toEqual([1000, 2000, 4000]);
   });
   it("never opens a second port, and stops for good", () => {
     link.start([]); link.retry();

@@ -60,7 +60,7 @@ export const LINK_TEXT: Record<LinkStatus, string> = {
   connecting: "Connecting to the desktop app…",
   connected: "Connected to the desktop app.",
   not_installed: "Desktop app not found. Install it, or open it once to finish setup.",
-  not_running: "Desktop app is not running. Trying again on its own.",
+  not_running: "Desktop app isn't running. It connects on its own when you open it.",
 };
 
 export interface Switch {

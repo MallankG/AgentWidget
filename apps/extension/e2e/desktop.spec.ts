@@ -90,7 +90,7 @@ test("a helper that keeps crashing is retried 1, 2, 4 seconds apart, then recove
   host.mode("crash");
   await app.popup.getByRole("switch", { name: "desktop app" }).check();
   await expect.poll(() => host.starts().length, { timeout: 20_000 }).toBe(4);
-  await expect(app.popup.locator("#desktop-status")).toContainText("Desktop app is not running.");
+  await expect(app.popup.locator("#desktop-status")).toContainText("Desktop app isn't running.");
   const at = host.starts().map((s) => s.at);
   const gaps = at.slice(1).map((t, i) => t - at[i]!);
   for (const [i, least] of [1000, 2000, 4000].entries()) expect(gaps[i]).toBeGreaterThanOrEqual(least - 100);
@@ -151,14 +151,48 @@ test("a slow permission check never puts an old status back", async ({ app }) =>
   await expect(app.popup.locator("#desktop-status")).toContainText("Desktop app not found.", { timeout: 1 });
 });
 
-test("the desktop app is closed at first and opened later", async ({ app, host }) => {
+test("a silent helper counts as not running, until it speaks", async ({ app, host }) => {
   host.install();
   host.mode("silent");
   await app.popup.getByRole("switch", { name: "desktop app" }).check();
-  await expect(app.popup.locator("#desktop-status")).toContainText("Desktop app is not running.");
+  await expect(app.popup.locator("#desktop-status")).toContainText("Desktop app isn't running.");
   await expect(app.popup.getByRole("region", { name: "On this computer" })).toBeHidden();
   host.say({ kind: "web_snapshot", revision: 1, sessions: [local("a", "working", "wayfare")] });
   await expect(app.popup.getByText("wayfare")).toBeVisible();
   await expect(app.popup.locator("#desktop-status")).toHaveText("Connected to the desktop app.");
+  expect(host.starts()).toHaveLength(1);
+});
+
+test("the desktop app is opened, closed and opened again on one connection", async ({ app, host }) => {
+  host.install();
+  host.mode("closed");
+  await app.turnOn("claude");
+  const chat = await app.open("claude");
+  await app.showPopup();
+  const status = app.popup.locator("#desktop-status");
+  const agents = app.popup.getByRole("region", { name: "On this computer" });
+  await app.popup.getByRole("switch", { name: "desktop app" }).check();
+  await expect(status).toContainText("Desktop app isn't running.", { timeout: 4000 }); // sooner than the silence limit
+  await expect(agents).toBeHidden();
+
+  host.say({ kind: "web_snapshot", revision: 1, sessions: [local("a", "needs_you", "wayfare")] });
+  await expect(status).toHaveText("Connected to the desktop app.");
+  await expect(agents.getByText("wayfare")).toBeVisible();
+
+  // Straight after each other: the agents must not come back.
+  host.say({ kind: "web_snapshot", revision: 2, sessions: [local("a", "working", "wayfare")] }, { kind: "desktop_closed" });
+  await expect(status).toContainText("Desktop app isn't running.");
+  await expect(agents).toBeHidden();
+  await expect(app.popup.getByText("wayfare")).toHaveCount(0);
+
+  // The port is still open, so the helper keeps getting the web chats meanwhile.
+  await setWorking(chat, true);
+  await expect.poll(() => lists(host.got()).at(-1)?.[0]?.state).toBe("working");
+  await app.expectChat("Launch plan", "Working");
+
+  host.say({ kind: "web_snapshot", revision: 1, sessions: [local("b", "idle", "blog")] });
+  await expect(status).toHaveText("Connected to the desktop app.");
+  await expect(agents.getByRole("listitem")).toHaveCount(1);
+  await expect(agents.getByText("blog")).toBeVisible();
   expect(host.starts()).toHaveLength(1);
 });

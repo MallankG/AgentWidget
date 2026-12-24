@@ -570,6 +570,48 @@ fn dead_processes_end_their_sessions() {
 }
 
 #[test]
+fn shared_codex_sessions_end_after_two_misses() {
+    let shared = || {
+        let mut w = World::new();
+        let (tx, rx) = oneshot::channel();
+        let ask = permission("c", "ls");
+        let hook = Hook::read(Codex, &ask, Origin::default(), T0, false, true).unwrap();
+        w.store.hook(T0, hook, Some(tx));
+        (w, rx)
+    };
+    let check = |w: &mut World, presence| {
+        w.store.codex_checked(w.now, "codex:c", presence);
+        w.view().sessions.len()
+    };
+    use Presence::*;
+
+    let (mut w, mut rx) = shared();
+    let expected = ("codex:c".to_owned(), Some("/code/wayfare".to_owned()));
+    assert_eq!(w.store.shared_codex_sessions(), [expected]);
+    for presence in [Here, Elsewhere, Here, Nowhere, Somewhere, Elsewhere] {
+        assert_eq!(check(&mut w, presence), 1);
+    }
+    assert!(still_waiting(&mut rx));
+    assert_eq!(check(&mut w, Elsewhere), 0);
+    assert!(let_go(rx));
+
+    // Never seen in its folder, so other terminals may be the one. No terminal cannot.
+    let (mut w, mut rx) = shared();
+    for _ in 0..5 {
+        assert_eq!(check(&mut w, Elsewhere), 1);
+    }
+    assert!(still_waiting(&mut rx));
+    assert_eq!(check(&mut w, Nowhere), 1);
+    assert_eq!(check(&mut w, Nowhere), 0);
+    assert!(let_go(rx));
+
+    // Sessions with a process of their own are not affected.
+    let mut w = World::new();
+    w.hook(Codex, permission("c", "ls"), None);
+    assert_eq!(w.store.shared_codex_sessions(), []);
+}
+
+#[test]
 fn sessions_without_a_process_expire() {
     let mut w = World::new();
     let event = json!({ "session_id": "s", "hook_event_name": "SessionStart" });

@@ -1,5 +1,5 @@
 // Link to the desktop app through the browser's native messaging.
-import type { LocalAgentKind, NativeIn, NativeOut, Session, SessionState, WebSession } from "@agentwidget/protocol";
+import type { LocalAgentKind, NativeOut, Session, SessionState, WebSession } from "@agentwidget/protocol";
 
 /** What the popup needs from a local session. The rest is dropped on arrival. */
 export interface LocalSession {
@@ -13,7 +13,9 @@ export interface LocalSession {
 }
 export type NativeEvent =
   | { kind: "web_snapshot"; sessions: LocalSession[] }
-  | { kind: "focus_tab"; tabId: number };
+  | { kind: "focus_tab"; tabId: number }
+  /** The helper is fine, but the desktop app is closed. The helper keeps looking for it. */
+  | { kind: "desktop_closed" };
 
 const LOCAL: Record<LocalAgentKind, true> = {
   "claude-code": true, codex: true, "gemini-cli": true, "copilot-cli": true, cursor: true,
@@ -45,7 +47,8 @@ function parseSession(v: unknown): LocalSession | null {
 /** Null for anything that is not exactly one of the messages we know. */
 export function parseNativeIn(v: unknown): NativeEvent | null {
   if (typeof v !== "object" || v === null) return null;
-  const m = v as Partial<Record<string, unknown>> & { kind?: NativeIn["kind"] };
+  const m = v as Record<string, unknown>;
+  if (m.kind === "desktop_closed") return { kind: "desktop_closed" };
   if (m.kind === "focus_tab") {
     return Number.isInteger(m.tabId) && (m.tabId as number) >= 0 ? { kind: "focus_tab", tabId: m.tabId as number } : null;
   }
@@ -62,8 +65,8 @@ export function parseNativeIn(v: unknown): NativeEvent | null {
 export const backoffMs = (attempt: number): number => Math.min(60_000, 1_000 * 2 ** Math.min(attempt, 10));
 
 /**
- * The real helper stays up and silent while the desktop app is closed. After this long without a
- * word we say "not running", but keep the port: the helper reports as soon as the app starts.
+ * The helper says at once whether the desktop app is running. If it says nothing for this long we
+ * show "not running", but keep the port: it still reports when the app starts.
  */
 export const ANSWER_WITHIN_MS = 5_000;
 
@@ -129,10 +132,16 @@ export class NativeLink {
       if (this.#port !== port) return;
       const event = parseNativeIn(message);
       if (!event) return;
-      // Only a real answer counts as connected, so a host that starts and dies keeps backing off.
-      clearTimeout(this.#silence);
-      this.#attempt = 0;
-      this.#set("connected");
+      // Only a snapshot proves the app is there. Nothing else resets the back-off either, so a
+      // helper that starts, says something and dies is still retried more and more slowly.
+      if (event.kind === "web_snapshot") {
+        clearTimeout(this.#silence);
+        this.#attempt = 0;
+        this.#set("connected");
+      } else if (event.kind === "desktop_closed") {
+        clearTimeout(this.#silence);
+        this.#set("not_running");
+      }
       this.#deps.onEvent(event);
     });
     port.onDisconnect.addListener(() => {

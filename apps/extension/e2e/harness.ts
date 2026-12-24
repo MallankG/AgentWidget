@@ -36,7 +36,7 @@ export class FakeHost {
       name: NATIVE_HOST_NAME, description: "test", path: run, type: "stdio", allowed_origins: [`chrome-extension://${ID}/`],
     }));
   }
-  mode(mode: "ok" | "crash" | "silent"): void { writeFileSync(join(this.#dir, "mode"), mode); }
+  mode(mode: "ok" | "crash" | "closed" | "silent"): void { writeFileSync(join(this.#dir, "mode"), mode); }
   say(...messages: (NativeIn | object)[]): void {
     const tmp = join(this.#dir, "say.tmp");
     writeFileSync(tmp, JSON.stringify(messages));

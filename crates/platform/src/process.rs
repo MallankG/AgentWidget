@@ -1,6 +1,7 @@
 //! Process ancestry and liveness. Runs on every hook, so it only uses direct OS calls.
 
 use aw_protocol::{AgentKind, Origin};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
@@ -32,7 +33,7 @@ const SHELLS: &[&str] = &[
 /// Where this process was started from.
 pub fn origin(kind: AgentKind) -> Origin {
     let chain = ancestors(std::process::id());
-    let agent = pick_agent(kind, &chain, command_line);
+    let agent = pick_agent(kind, &chain, arguments);
     let var = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
     Origin {
         agent_pid: agent.map(|p| p.pid),
@@ -45,22 +46,61 @@ pub fn origin(kind: AgentKind) -> Origin {
 
 /// Agents start hooks directly or through one shell, so the agent is the nearest non-shell.
 ///
-/// Codex is different: hooks run under a shared background `codex app-server` that outlives
-/// the session, so only the Codex the user sees counts. None if that is not an ancestor.
+/// Codex is different: hooks usually run under one shared background server. It outlives the
+/// session, and its parent is whichever terminal came first, not the one that asks. So a chain
+/// through that server names no agent. See `codex_folders` for what to use instead.
 fn pick_agent(
     kind: AgentKind,
     chain: &[Process],
-    command_line: impl Fn(u32) -> Option<String>,
+    arguments: impl Fn(u32) -> Option<Vec<String>>,
 ) -> Option<&Process> {
     let mut candidates = chain.iter().filter(|p| p.pid > 1 && !is_shell(&p.name));
     let found = match kind {
-        AgentKind::Codex => candidates.find(|p| {
-            p.name.to_ascii_lowercase().starts_with("codex")
-                && command_line(p.pid).is_some_and(|line| !line.contains("app-server"))
-        }),
+        AgentKind::Codex => candidates
+            .find(|p| is_codex(p))
+            .filter(|p| arguments(p.pid).is_some_and(|args| !is_shared_server(&args))),
         _ => candidates.next(),
     };
     found.filter(|p| p.started_at.is_some())
+}
+
+fn is_codex(process: &Process) -> bool {
+    process.name.to_ascii_lowercase().starts_with("codex")
+}
+
+/// Any `codex app-server ...`, also the helpers of the shared one.
+fn is_server(args: &[String]) -> bool {
+    args.iter().skip(1).any(|a| a == "app-server")
+}
+
+/// Listens on a socket for many terminals. An editor's own server talks over stdio instead, and
+/// lives exactly as long as the editor needs it.
+fn is_shared_server(args: &[String]) -> bool {
+    let mut listen = args.iter().skip_while(|a| *a != "--listen").skip(1);
+    let inline = args.iter().find_map(|a| a.strip_prefix("--listen="));
+    let address = inline.or_else(|| listen.next().map(String::as_str));
+    is_server(args) && address.is_some_and(|a| !a.starts_with("stdio"))
+}
+
+/// Working folder of every running Codex that is not a server. None where the OS will not say.
+/// Looks at all processes, so call it only when needed.
+pub fn codex_folders() -> Vec<Option<PathBuf>> {
+    folders_of_codex(&all(), arguments, folder)
+}
+
+fn folders_of_codex(
+    table: &[Process],
+    arguments: impl Fn(u32) -> Option<Vec<String>>,
+    folder: impl Fn(u32) -> Option<PathBuf>,
+) -> Vec<Option<PathBuf>> {
+    let is_server = |p: &Process| arguments(p.pid).is_some_and(|args| is_server(&args));
+    // Servers start more programs named codex, such as sandboxes for commands.
+    let is_terminal = |p: &&Process| {
+        let parent = table.iter().find(|q| q.pid == p.parent);
+        is_codex(p) && !is_server(p) && !parent.is_some_and(|q| is_codex(q) && is_server(q))
+    };
+    let terminals = table.iter().filter(is_terminal);
+    terminals.map(|p| folder(p.pid)).collect()
 }
 
 fn is_shell(name: &str) -> bool {
@@ -129,9 +169,25 @@ pub fn info(pid: u32) -> Option<Process> {
 }
 
 #[cfg(target_os = "linux")]
-fn command_line(pid: u32) -> Option<String> {
+fn arguments(pid: u32) -> Option<Vec<String>> {
     let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    Some(String::from_utf8_lossy(&raw).replace('\0', " "))
+    let text = String::from_utf8_lossy(&raw);
+    Some(text.split_terminator('\0').map(Into::into).collect())
+}
+
+#[cfg(target_os = "linux")]
+fn all() -> Vec<Process> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return vec![];
+    };
+    entries
+        .filter_map(|e| info(e.ok()?.file_name().to_str()?.parse().ok()?))
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn folder(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
 #[cfg(target_os = "linux")]
@@ -182,7 +238,47 @@ pub fn info(pid: u32) -> Option<Process> {
 }
 
 #[cfg(target_os = "macos")]
-fn command_line(pid: u32) -> Option<String> {
+fn all() -> Vec<Process> {
+    // SAFETY: without a buffer it only returns the count. Then the size passed is the true one.
+    let pids = unsafe {
+        let count = libc::proc_listallpids(std::ptr::null_mut(), 0);
+        // A few more, for programs started in between.
+        let mut pids = vec![0i32; usize::try_from(count).unwrap_or(0) + 64];
+        let size = std::mem::size_of_val(pids.as_slice()) as libc::c_int;
+        let count = libc::proc_listallpids(pids.as_mut_ptr().cast(), size);
+        pids.truncate(usize::try_from(count).unwrap_or(0));
+        pids
+    };
+    let pids = pids.into_iter().filter_map(|pid| u32::try_from(pid).ok());
+    pids.filter_map(info).collect()
+}
+
+#[cfg(target_os = "macos")]
+fn folder(pid: u32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let mut raw = std::mem::MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
+    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
+    // SAFETY: the buffer is valid for `size` bytes and all-zero is a valid proc_vnodepathinfo.
+    let raw = unsafe {
+        let got = libc::proc_pidinfo(
+            i32::try_from(pid).ok()?,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            raw.as_mut_ptr().cast(),
+            size,
+        );
+        if got != size {
+            return None;
+        }
+        raw.assume_init()
+    };
+    let path = raw.pvi_cdir.vip_path.iter().flatten();
+    let path: Vec<u8> = path.map(|c| *c as u8).take_while(|b| *b != 0).collect();
+    (!path.is_empty()).then(|| std::ffi::OsString::from_vec(path).into())
+}
+
+#[cfg(target_os = "macos")]
+fn arguments(pid: u32) -> Option<Vec<String>> {
     let mut name = [
         libc::CTL_KERN,
         libc::KERN_PROCARGS2,
@@ -209,16 +305,25 @@ fn command_line(pid: u32) -> Option<String> {
     let path_end = rest.iter().position(|b| *b == 0)?;
     let args = &rest[path_end..];
     let start = args.iter().position(|b| *b != 0)?;
-    let args: Vec<_> = args[start..]
-        .split(|b| *b == 0)
-        .take(count)
-        .map(String::from_utf8_lossy)
-        .collect();
-    Some(args.join(" "))
+    let args = args[start..].split(|b| *b == 0).take(count);
+    Some(
+        args.map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect(),
+    )
 }
 
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn command_line(_pid: u32) -> Option<String> {
+fn arguments(_pid: u32) -> Option<Vec<String>> {
+    None
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+fn all() -> Vec<Process> {
+    vec![]
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+fn folder(_pid: u32) -> Option<PathBuf> {
     None
 }
 
@@ -231,14 +336,39 @@ pub fn info(_pid: u32) -> Option<Process> {
 pub fn ancestors(pid: u32) -> Vec<Process> {
     let all = windows::snapshot();
     walk(pid, |pid| {
-        let entry = all.iter().find(|e| e.0 == pid)?;
-        Some(Process {
-            pid,
-            parent: entry.1,
-            name: entry.2.clone(),
-            started_at: windows::times(pid).map(|t| t.0),
-        })
+        let mut process = all.iter().find(|p| p.pid == pid)?.clone();
+        process.started_at = windows::times(pid).map(|t| t.0);
+        Some(process)
     })
+}
+
+/// Without start times, which would mean opening every process.
+#[cfg(windows)]
+fn all() -> Vec<Process> {
+    windows::snapshot()
+}
+
+/// Only readable from the other process's memory, so do not try.
+#[cfg(windows)]
+fn folder(_pid: u32) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(windows)]
+fn arguments(pid: u32) -> Option<Vec<String>> {
+    Some(split_arguments(&windows::command_line(pid)?))
+}
+
+/// Good enough to tell words apart: quotes group, and escaped quotes do not matter here.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn split_arguments(line: &str) -> Vec<String> {
+    let mut quoted = false;
+    let words = line.split(|c: char| {
+        quoted ^= c == '"';
+        c.is_whitespace() && !quoted
+    });
+    let words = words.filter(|w| !w.is_empty());
+    words.map(|w| w.replace('"', "")).collect()
 }
 
 /// Windows has no cheap way to ask one process for its parent, so `parent` is 0 here.
@@ -254,10 +384,8 @@ pub fn info(pid: u32) -> Option<Process> {
 }
 
 #[cfg(windows)]
-use windows::command_line;
-
-#[cfg(windows)]
 mod windows {
+    use super::Process;
     use windows_sys::Wdk::System::Threading::{
         NtQueryInformationProcess, ProcessCommandLineInformation,
     };
@@ -276,8 +404,8 @@ mod windows {
 
     const STILL_ACTIVE: u32 = 259;
 
-    /// (pid, parent pid, executable name)
-    pub fn snapshot() -> Vec<(u32, u32, String)> {
+    /// All processes, without start times.
+    pub fn snapshot() -> Vec<Process> {
         let mut found = vec![];
         // SAFETY: the handle is checked and closed; the entry has its size set as required.
         unsafe {
@@ -291,7 +419,12 @@ mod windows {
             while more != 0 {
                 let end = entry.szExeFile.iter().position(|c| *c == 0);
                 let name = String::from_utf16_lossy(&entry.szExeFile[..end.unwrap_or(0)]);
-                found.push((entry.th32ProcessID, entry.th32ParentProcessID, name));
+                found.push(Process {
+                    pid: entry.th32ProcessID,
+                    parent: entry.th32ParentProcessID,
+                    name,
+                    started_at: None,
+                });
                 more = Process32NextW(handle, &mut entry);
             }
             CloseHandle(handle);
@@ -378,27 +511,75 @@ mod tests {
         assert_eq!(pick(&[fake(9, 1, "cmd.exe"), fake(1, 0, "init")]), None);
     }
 
-    #[test]
-    fn the_codex_daemon_is_not_the_agent() {
-        let line = |pid| {
-            Some(match pid {
-                8 => "codex app-server --listen unix:".to_owned(),
-                7 => "codex --model x".to_owned(),
-                _ => "node".to_owned(),
-            })
-        };
-        let pick = |chain: &[Process]| pick_agent(AgentKind::Codex, chain, line).map(|p| p.pid);
-        let (daemon, tui) = (fake(8, 7, "codex"), fake(7, 6, "codex.exe"));
-        let shell = fake(9, 8, "zsh");
-        assert_eq!(pick(&[shell.clone(), daemon.clone(), tui.clone()]), Some(7));
-        assert_eq!(pick(&[shell.clone(), daemon, fake(6, 1, "node")]), None);
-        assert_eq!(pick(&[shell, tui]), Some(7));
+    const SHARED: &str = "codex app-server --listen unix:// --managed-daemon";
+
+    /// Processes with their command lines and folders.
+    type Table = [(Process, &'static str, Option<&'static str>)];
+
+    fn args(table: &Table, pid: u32) -> Option<Vec<String>> {
+        let row = table.iter().find(|r| r.0.pid == pid)?;
+        Some(split_arguments(row.1))
     }
 
     #[test]
-    fn reads_a_command_line() {
-        let own = command_line(std::process::id()).expect("own command line");
-        assert!(own.contains("aw_platform"), "{own}");
+    fn a_chain_through_the_shared_codex_server_names_no_agent() {
+        let pick = |table: &Table| {
+            let chain: Vec<_> = table.iter().map(|r| r.0.clone()).collect();
+            pick_agent(AgentKind::Codex, &chain, |pid| args(table, pid)).map(|p| p.pid)
+        };
+        let shell = (fake(9, 8, "zsh"), "zsh -lc x", None);
+        let tui = (fake(7, 6, "codex.exe"), "codex --model x", None);
+        let server = |line| (fake(8, 7, "codex"), line, None);
+        // The terminal above the server may belong to another session.
+        assert_eq!(pick(&[shell.clone(), server(SHARED), tui.clone()]), None);
+        let inline = "codex app-server --listen=ws://127.0.0.1:1";
+        assert_eq!(pick(&[shell.clone(), server(inline)]), None);
+        assert_eq!(pick(&[shell.clone(), tui.clone()]), Some(7));
+        // An editor's own server.
+        let stdio = "codex app-server --analytics-default-enabled";
+        assert_eq!(pick(&[shell.clone(), server(stdio)]), Some(8));
+        // Only the prompt mentions it.
+        let prompt = "codex \"fix app-server --listen unix://\"";
+        assert_eq!(pick(&[shell, server(prompt)]), Some(8));
+    }
+
+    #[test]
+    fn finds_the_folder_of_every_codex_terminal() {
+        let table = [
+            (fake(20, 1, "zsh"), "zsh", Some("/a")),
+            (fake(21, 20, "codex"), "/bin/codex", Some("/a")),
+            (fake(22, 21, "codex"), SHARED, Some("/server")),
+            (
+                fake(23, 21, "codex"),
+                "codex app-server daemon loop",
+                Some("/server"),
+            ),
+            (
+                fake(24, 22, "codex"),
+                "codex-linux-sandbox ls",
+                Some("/sandbox"),
+            ),
+            (fake(30, 1, "node"), "node codex.js", Some("/b")),
+            (fake(31, 30, "codex.exe"), "codex resume", None),
+        ];
+        let processes: Vec<_> = table.iter().map(|r| r.0.clone()).collect();
+        let folder = |pid| table.iter().find(|r| r.0.pid == pid)?.2.map(PathBuf::from);
+        let found = folders_of_codex(&processes, |pid| args(&table, pid), folder);
+        assert_eq!(found, [Some("/a".into()), None]);
+    }
+
+    #[test]
+    fn the_real_process_table_has_this_process() {
+        let me = std::process::id();
+        let table = all();
+        let found = table.iter().find(|p| p.pid == me).expect("this process");
+        assert!(table.iter().any(|p| p.pid == found.parent));
+        let own = arguments(me).expect("own command line");
+        assert!(own[0].contains("aw_platform"), "{own:?}");
+        if cfg!(unix) {
+            let expected = std::env::current_dir().unwrap().canonicalize().unwrap();
+            assert_eq!(folder(me), Some(expected));
+        }
     }
 
     #[test]

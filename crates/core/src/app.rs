@@ -9,7 +9,7 @@ use crate::{
     opener::{Opener, SystemOpener},
     server::{serve, Listener},
     settings::SettingsStore,
-    state::{HoldTimes, OpenTarget, Store},
+    state::{HoldTimes, OpenTarget, Presence, Store},
 };
 use aw_protocol::{
     AgentKind, AgentSetup, Answer, ErrorCode, ServerMessage, Settings, SetupPreview, Snapshot,
@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     fmt, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
@@ -128,6 +128,49 @@ impl Shared {
                 self.change(|store, now| store.process_died(now, &session, pid));
             }
         }
+        let sessions = lock(&self.store).shared_codex_sessions();
+        if sessions.is_empty() {
+            return;
+        }
+        let running = aw_platform::process::codex_folders();
+        for (session, folder) in sessions {
+            let found = presence(folder.as_deref(), &running);
+            self.change(|store, now| store.codex_checked(now, &session, found));
+        }
+    }
+
+    /// A prompt was just sent, so its terminal is open right now. Finding it at once lets us
+    /// notice later when it closes, however soon that is.
+    pub fn locate_codex(&self) {
+        let mut sessions = lock(&self.store).shared_codex_sessions();
+        sessions.retain(|(id, _)| !lock(&self.store).was_seen_here(id));
+        if sessions.is_empty() {
+            return;
+        }
+        let running = aw_platform::process::codex_folders();
+        for (session, folder) in sessions {
+            if presence(folder.as_deref(), &running) == Presence::Here {
+                self.change(|store, now| store.codex_checked(now, &session, Presence::Here));
+            }
+        }
+    }
+}
+
+/// `running` has the folder of each running agent, None if unknown.
+fn presence(session: Option<&str>, running: &[Option<PathBuf>]) -> Presence {
+    if running.is_empty() {
+        return Presence::Nowhere;
+    }
+    // The agent may name its folder through a link, the OS never does.
+    let Some(folder) = session.and_then(|f| Path::new(f).canonicalize().ok()) else {
+        return Presence::Somewhere;
+    };
+    if running.iter().flatten().any(|f| *f == folder) {
+        Presence::Here
+    } else if running.contains(&None) {
+        Presence::Somewhere
+    } else {
+        Presence::Elsewhere
     }
 }
 
@@ -372,6 +415,38 @@ async fn run_timers(shared: Arc<Shared>) {
         count = count.wrapping_add(1);
         if count.is_multiple_of(TICKS_PER_PROCESS_CHECK) {
             shared.check_processes();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presence_never_guesses_that_an_agent_is_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().canonicalize().unwrap();
+        let (here, other) = (Some(real.clone()), Some(real.join("other")));
+        let path = real.to_str();
+        assert_eq!(presence(path, &[]), Presence::Nowhere);
+        assert_eq!(presence(path, &[None, here.clone()]), Presence::Here);
+        assert_eq!(
+            presence(path, std::slice::from_ref(&other)),
+            Presence::Elsewhere
+        );
+        assert_eq!(presence(path, &[other.clone(), None]), Presence::Somewhere);
+        assert_eq!(
+            presence(None, std::slice::from_ref(&other)),
+            Presence::Somewhere
+        );
+        let deleted = real.join("deleted");
+        assert_eq!(presence(deleted.to_str(), &[other]), Presence::Somewhere);
+        #[cfg(unix)]
+        {
+            let link = real.join("link");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            assert_eq!(presence(link.to_str(), &[here]), Presence::Here);
         }
     }
 }

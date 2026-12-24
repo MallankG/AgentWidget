@@ -181,11 +181,15 @@ const link = new NativeLink({
     if (status !== "connected") local = [];
     commit();
   },
-  onEvent: (event) => on(() => {
-    if (event.kind === "focus_tab") return focusTab(event.tabId);
-    local = event.sessions;
-    commit();
-  }),
+  onEvent: (event) => {
+    if (event.kind === "focus_tab") on(() => focusTab(event.tabId));
+    // At once, not through on(): a late snapshot must not put agents back after the app closed.
+    // Closing itself is handled by onStatus.
+    if (event.kind === "web_snapshot") {
+      local = event.sessions;
+      commit();
+    }
+  },
   schedule: (at, attempt) => { nativeRetry = { at, attempt, status: link.status }; commit(); },
   now: () => Date.now(),
 });

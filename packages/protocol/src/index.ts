@@ -139,6 +139,8 @@ export type NativeOut =
   | { kind: "web_sessions"; sessions: WebSession[] };
 export type NativeIn =
   | { kind: "web_snapshot"; revision: number; sessions: Session[] }
-  | { kind: "focus_tab"; tabId: number };
+  | { kind: "focus_tab"; tabId: number }
+  /** From the native host itself: the desktop app is not running. */
+  | { kind: "desktop_closed" };
 
 export const NATIVE_HOST_NAME = "com.agentwidget.host";

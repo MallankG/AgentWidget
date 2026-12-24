@@ -2,10 +2,11 @@
 //! the browser's native host. No message can carry an answer, so only the app window decides.
 
 use crate::{
+    adapters::Phase,
     app::Shared,
     state::{is_web, Hook},
 };
-use aw_protocol::{ClientMessage, ServerMessage, MAX_LINE_BYTES, PROTOCOL_VERSION};
+use aw_protocol::{AgentKind, ClientMessage, ServerMessage, MAX_LINE_BYTES, PROTOCOL_VERSION};
 use std::{io, path::Path, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -79,6 +80,9 @@ async fn hook_connection(
         .as_ref()
         .filter(|h| h.is_test)
         .map(|h| h.update.session.clone());
+    let is_opening = hook.as_ref().is_some_and(|h| {
+        h.agent == AgentKind::Codex && matches!(h.update.phase, Phase::Start | Phase::Prompt)
+    });
     let (reply, mut answer) = oneshot::channel();
     let waiting = hook.and_then(|hook| {
         let reply = wants_reply.then_some(reply);
@@ -86,6 +90,9 @@ async fn hook_connection(
     });
     if let Some(session) = test.filter(|_| waiting.is_some()) {
         shared.test_arrived(&session);
+    }
+    if is_opening {
+        shared.locate_codex();
     }
     if !wants_reply {
         return;
