@@ -49,3 +49,20 @@ jobs:
       - run: npm run build -w @agentwidget/desktop -w @agentwidget/extension
       - run: npm run test:e2e -w @agentwidget/desktop
       - run: npm run test:e2e -w @agentwidget/extension
+
+  agents:
+    name: Real Claude Code and Codex CLIs, fake model
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: ". -> target\ne2e/driver -> target" }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck -w @agentwidget/e2e
+      - run: npm test -w @agentwidget/e2e
+      - run: npm run build -w @agentwidget/extension
+      - run: npm run test:e2e:real -w @agentwidget/extension

@@ -61,7 +61,7 @@ describe("source rules", () => {
     expect(uses[0]).toContain("fonticon");
   });
   it("keeps no private key", () => {
-    for (const f of files(".").filter((f) => !/node_modules|test-results|\.png$|\.zip$|manifest\.test/.test(f))) {
+    for (const f of files(".").filter((f) => !/node_modules|^target\/|test-results|\.png$|\.zip$|manifest\.test/.test(f))) {
       expect(read(f), f).not.toMatch(/PRIVATE KEY/);
     }
   });

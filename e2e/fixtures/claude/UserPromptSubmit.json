@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "/sandbox/home/.claude/projects/-sandbox-demo-project/00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "/sandbox/demo project",
+  "prompt_id": "00000000-0000-0000-0000-000000000000",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "run the good one"
+}

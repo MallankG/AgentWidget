@@ -271,7 +271,7 @@ If time is short, cut to **Mac + Claude Code + Codex + Chrome**. That still test
 
 **Must answer in phase 0**
 
-1. *Engineering:* While our hook waits, can the user still answer in the terminal? The docs confirm this only for apps that host Claude Code. If not, we need a short wait and an "Answer in app" button.
+1. ~~*Engineering:* While our hook waits, can the user still answer in the terminal?~~ **Answered by tests on the real tools:** yes in Claude Code. No in Codex, which hides its prompt while a hook runs, so the pet holds a Codex request for 60 seconds and then hands it back.
 2. *Engineering:* Can Tauri pets float over full-screen Mac apps and pass clicks through on both systems?
 3. *Product:* Do people want one place for browser and desktop agents, or only desktop?
 4. *Legal:* Do site terms allow an extension to read chat status? Can we name agents in text labels?

@@ -1,0 +1,21 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "/sandbox/home/.claude/projects/-sandbox-demo-project/00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "/sandbox/demo project",
+  "prompt_id": "00000000-0000-0000-0000-000000000000",
+  "permission_mode": "plan",
+  "effort": {
+    "level": "high"
+  },
+  "model": "claude-sonnet-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "ExitPlanMode",
+  "tool_input": {
+    "plan": "# My plan\n1. do it",
+    "planFilePath": "/sandbox/home/.claude/plans/plan.md"
+  },
+  "tool_use_id": "toolu_1"
+}

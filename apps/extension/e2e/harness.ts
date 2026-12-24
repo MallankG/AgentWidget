@@ -80,6 +80,9 @@ export class App {
     for (const site of sites) await this.popup.getByRole("switch", { name: NAMES[site] }).check();
     await expect.poll(() => this.registered()).toHaveLength(sites.length);
   }
+  async turnOff(site: SiteName): Promise<void> {
+    await this.popup.getByRole("switch", { name: NAMES[site] }).uncheck();
+  }
   /** Content scripts the browser has on record. */
   async registered(): Promise<string[]> {
     return this.popup.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id).sort());
@@ -142,17 +145,20 @@ export const page = (file: string, title?: string): string => {
   return title === undefined ? html : html.replace(/<title>.*?<\/title>/, () => `<title>${title}</title>`);
 };
 
-export const test = base.extend<{ app: App; host: FakeHost; profile: string; extension: string }>({
+export const test = base.extend<{ app: App; host: FakeHost; profile: string; extension: string; browserEnv: Record<string, string> }>({
   extension: [join(root, "dist-test"), { option: true }],
+  /** Extra environment for the browser. The programs it starts inherit it. */
+  browserEnv: async ({}, use) => { await use({}); },
   profile: async ({}, use) => {
     const dir = mkdtempSync(join(tmpdir(), "aw-ext-"));
     await use(dir);
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   },
   host: async ({ profile }, use) => { await use(new FakeHost(profile)); },
-  app: async ({ profile, host, extension }, use) => {
+  app: async ({ profile, host, extension, browserEnv }, use) => {
     const context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
+      env: { ...process.env, ...browserEnv },
       // Nothing may reach the network, not even an icon. Our pages are answered before the proxy.
       proxy: { server: "http://127.0.0.1:9" },
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],

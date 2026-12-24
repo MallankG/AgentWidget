@@ -3,6 +3,8 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.spec.ts",
+  // Needs Rust. Run it with: npm run test:e2e:real
+  testIgnore: "real-desktop.spec.ts",
   globalSetup: "./e2e/build.ts",
   outputDir: "test-results",
   timeout: 60_000,
