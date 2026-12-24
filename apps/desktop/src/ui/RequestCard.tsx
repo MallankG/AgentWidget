@@ -195,7 +195,7 @@ export function RequestCard(props: CardProps) {
                 <textarea ref={noteBox} id={`${titleId}-note`} className="text" rows={2} value={note} readOnly={busy}
                   placeholder="For example: use pnpm"
                   onChange={(e) => setNote(e.target.value)}
-                  onPointerDown={() => void onTyping(true).then(() => noteBox.current?.focus())}
+                  onMouseDown={() => void onTyping(true).then(() => noteBox.current?.focus())}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") { e.stopPropagation(); stopNote(); }
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();

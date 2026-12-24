@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/protocol", "crates/platform", "crates/core", "crates/helper"]
+members = ["crates/protocol", "crates/platform", "crates/core", "crates/helper", "apps/desktop/src-tauri"]
+# The app needs its web build and system libraries, so plain `cargo test` leaves it out.
+default-members = ["crates/protocol", "crates/platform", "crates/core", "crates/helper"]
 
 [workspace.package]
 version = "0.1.0"

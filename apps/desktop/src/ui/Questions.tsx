@@ -81,7 +81,7 @@ function QuestionField({ question: q, pick, onChange, disabled, editable, onText
       {pick.other && (
         <input ref={setBox} type="text" className="text" aria-label={`Your own answer to: ${reveal(q.question)}`} placeholder="Type your answer"
           value={pick.text} onChange={(e) => onChange({ text: e.target.value })}
-          onPointerDown={() => void onTextInput().then(() => box?.focus())} onFocus={() => void onTextInput()} />
+          onMouseDown={() => void onTextInput().then(() => box?.focus())} onFocus={() => void onTextInput()} />
       )}
     </fieldset>
   );

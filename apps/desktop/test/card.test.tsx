@@ -168,6 +168,22 @@ describe("risky requests", () => {
     expect(allow()).toBeTruthy();
   });
 
+  it("works without a pointerdown, which WebKit leaves out after a pet was dragged", async () => {
+    const { onAnswer } = setup(risky);
+    await pass(400);
+    fireEvent.mouseDown(allow());
+    await pass(790);
+    expect(onAnswer).not.toHaveBeenCalled();
+    await pass(20);
+    expect(onAnswer).toHaveBeenCalledOnce();
+  });
+  it("a tap on a touch screen, where the mouse events come late, does not start a hold", async () => {
+    const { onAnswer } = setup(risky);
+    await pass(400);
+    for (const event of ["pointerDown", "pointerUp", "mouseDown", "mouseUp"] as const) fireEvent[event](allow());
+    await pass(1600);
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
   it("needs a full hold", async () => {
     const { onAnswer } = setup(risky);
     await pass(400);

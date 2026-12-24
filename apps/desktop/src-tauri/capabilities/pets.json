@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pets",
+  "description": "The floating pets and their bubble. Local pages only.",
+  "local": true,
+  "windows": ["pets"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-get-snapshot",
+    "allow-answer-request",
+    "allow-mark-seen",
+    "allow-open-session",
+    "allow-get-settings",
+    "allow-update-settings",
+    "allow-detect-agents",
+    "allow-set-hit-regions",
+    "allow-begin-text-input",
+    "allow-end-text-input",
+    "allow-open-panel"
+  ]
+}

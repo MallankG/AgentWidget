@@ -8,7 +8,13 @@
     "build": "tsc -p . && vite build",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "tauri": "tauri",
+    "tauri:sidecar": "node src-tauri/scripts/prepare-sidecar.mjs",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri:icons": "node src-tauri/scripts/make-icons.mjs",
+    "tauri:e2e": "vitest run --config e2e-app/vitest.config.ts"
   },
   "dependencies": {
     "@agentwidget/pets": "*",

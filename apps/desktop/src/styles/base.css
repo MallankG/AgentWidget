@@ -152,3 +152,6 @@ small { font-size: 12px; color: var(--soft); display: block; }
   .icon { stroke: CanvasText; }
   .hold.is-holding .hold-fill { background: Highlight; forced-color-adjust: none; }
 }
+
+/* Pets work for hours. A nod of 2.5px looks the same in small steps, for a seventh of the CPU. */
+.aw-pet.is-working .aw-body { animation-timing-function: steps(3); }

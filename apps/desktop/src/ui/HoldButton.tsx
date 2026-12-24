@@ -37,6 +37,8 @@ export function HoldButton({ children, disabled, onAllow }: Props) {
       <button type="button" className={`button hold${holding ? " is-holding" : ""}`} aria-disabled={disabled}
         aria-describedby={helpId}
         onPointerDown={(e) => { if (e.button === 0) press(); }}
+        // After a pet was dragged, WebKit sends no pointerdown for the next press. usePetDrag says why.
+        onMouseDown={(e) => { if (e.button === 0) press(); }} onMouseUp={release}
         onPointerUp={release} onPointerLeave={release} onPointerCancel={release} onBlur={release}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
