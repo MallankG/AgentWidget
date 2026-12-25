@@ -102,6 +102,13 @@ export class App {
   activeUrl(): Promise<string | undefined> {
     return this.popup.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.url);
   }
+  /** By id: older versions of Chrome do not tell an extension the address of its own page. */
+  popupIsActive(): Promise<boolean> {
+    return this.popup.evaluate(async () => {
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return active !== undefined && active.id === (await chrome.tabs.getCurrent())?.id;
+    });
+  }
   /** Stops the service worker the way the browser does when it is idle. */
   async stopWorker(): Promise<void> {
     const cdp = await this.context.newCDPSession(this.popup);

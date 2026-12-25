@@ -34,7 +34,7 @@ Risky commands (deleting, `sudo`, downloads that run) need a press and hold. Thi
 
 ## Status
 
-Built and tested on Linux only. The Mac and Windows versions are **written but have never run**. See [docs/STATUS.md](docs/STATUS.md) for what is tested and what is left.
+The full app is tested on Linux. On Mac and Windows the core is tested and the installers are built, but **nobody has opened the app there yet**. See [docs/STATUS.md](docs/STATUS.md) for what is tested and what is left.
 
 ## Develop
 

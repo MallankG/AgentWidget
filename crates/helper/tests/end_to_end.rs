@@ -19,7 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncReadExt, AsyncWriteExt},
     process::{Child, ChildStdin, ChildStdout, Command},
     time::timeout,
 };
@@ -716,7 +716,10 @@ async fn a_huge_browser_frame_ends_the_host() {
 mod raw_socket {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use tokio::net::UnixStream;
+    use tokio::{
+        io::{AsyncBufReadExt, BufReader},
+        net::UnixStream,
+    };
 
     fn socket(w: &World) -> PathBuf {
         aw_platform::paths::socket_path(&w.home()).into()
