@@ -33,6 +33,8 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo clippy $CRATES --all-targets -- -D warnings
       - run: cargo test $CRATES
+      - run: for i in 1 2 3 4 5 6; do cargo test -p aw-helper; done
+        if: runner.os == 'macOS'
 
   web:
     name: UI, pets and extension
@@ -48,7 +50,9 @@ jobs:
       - run: npm test -w @agentwidget/protocol -w @agentwidget/pets -w @agentwidget/desktop -w @agentwidget/extension
       - run: npm run build -w @agentwidget/desktop -w @agentwidget/extension
       - run: npm run test:e2e -w @agentwidget/desktop
+      - run: cd apps/extension && npx playwright test -g 'bring a chat forward' --repeat-each 80 --reporter line
       - run: npm run test:e2e -w @agentwidget/extension
+        if: always()
 
   agents:
     name: Real Claude Code and Codex CLIs, fake model
