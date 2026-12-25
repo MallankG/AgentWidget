@@ -10,8 +10,8 @@ Updated 2026-12-25.
 - [x] Tests against real Claude Code and Codex CLIs (`e2e`)
 - [x] Security review of core, extension and UI, with fixes
 - [x] README
-- [ ] CI: written, has never run. GitHub refuses to start jobs until billing is fixed
-- [ ] First run on a real Mac and a real Windows computer
+- [x] CI on Linux, macOS and Windows, with installers
+- [ ] First use by a person on a real Mac and a real Windows computer
 
 ## Tested on Linux
 
@@ -19,7 +19,7 @@ Core and helper, UI, extension in Chromium, extension with the real helper, the 
 
 ## Needs a person
 
-- **Mac and Windows:** the code only compiles there so far. Check first: a click on a pet does not steal the keyboard, pets float over full-screen apps, dragging between screens, login item, tray, installer and uninstaller, Codex on Windows with an odd install path.
+- **Mac and Windows:** CI runs the core and helper tests there and builds the installers. Nobody has opened the app itself yet. Check first: a click on a pet does not steal the keyboard, pets float over full-screen apps, dragging between screens, login item, tray, installer and uninstaller, Codex on Windows with an odd install path.
 - **Browser extension** on the real chatgpt.com, claude.ai and gemini.google.com, and in Edge. The permission prompts need real clicks.
 - **Signing** (optional): without it both systems warn before opening the app. Windows: SignPath Foundation signs open source projects for free, if they accept us. Mac: needs the paid Apple Developer Program. The free way is that users click "Open Anyway" once in Privacy & Security.
 - **Licence notices:** ship a file with the licences of the libraries inside the app. Generate it at release time.

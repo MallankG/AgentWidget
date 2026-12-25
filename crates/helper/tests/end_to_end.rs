@@ -716,7 +716,10 @@ async fn a_huge_browser_frame_ends_the_host() {
 mod raw_socket {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use tokio::net::UnixStream;
+    use tokio::{
+        io::{AsyncBufReadExt, BufReader},
+        net::UnixStream,
+    };
 
     fn socket(w: &World) -> PathBuf {
         aw_platform::paths::socket_path(&w.home()).into()
@@ -864,6 +867,26 @@ mod raw_socket {
             .says_nothing()
             .await;
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    /// macOS cannot say who sent a message once the sender hung up, so the app hangs up first.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_status_event_stays_until_the_app_took_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("aw");
+        let path = PathBuf::from(aw_platform::paths::socket_path(&home));
+        aw_platform::security::ensure_private_dir(&home).unwrap();
+        aw_platform::security::ensure_private_dir(path.parent().unwrap()).unwrap();
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let event = json!({ "session_id": "s", "hook_event_name": "Stop" });
+        let helper = Helper::hook(&home, "claude-code", event.to_string().as_bytes()).await;
+        let (app, _) = timeout(LONG, listener.accept()).await.unwrap().unwrap();
+        let mut lines = BufReader::new(app).lines();
+        assert!(lines.next_line().await.unwrap().unwrap().contains("Stop"));
+        let hung_up = timeout(Duration::from_millis(100), lines.next_line()).await;
+        assert!(hung_up.is_err(), "the helper left first");
+        drop(lines);
+        helper.says_nothing().await;
     }
 
     /// kill -9 on the agent leaves the helper behind. The app notices and lets it go.
