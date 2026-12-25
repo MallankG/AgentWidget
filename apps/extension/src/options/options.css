@@ -1,0 +1,5 @@
+@import "../ui.css";
+.page main { max-width: 560px; margin: 0 auto; padding: 32px 20px; }
+.page h1 { font-size: 22px; }
+.page h2 { font-size: 14px; color: var(--text); }
+.page section { margin-bottom: 28px; }

@@ -1,0 +1,21 @@
+{
+  "name": "@agentwidget/extension",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p . && node build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:real": "playwright test -c playwright.real.config.ts"
+  },
+  "dependencies": {
+    "@agentwidget/pets": "*",
+    "@agentwidget/protocol": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10"
+  }
+}

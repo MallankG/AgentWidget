@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>AgentWidget</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <h1>AgentWidget</h1>
+    <section aria-labelledby="web-h">
+      <h2 id="web-h">Web chats</h2>
+      <ul id="web" class="chats"></ul>
+      <p id="web-empty" class="empty" hidden></p>
+    </section>
+    <section aria-labelledby="local-h" id="local-section" hidden>
+      <h2 id="local-h">On this computer</h2>
+      <ul id="local" class="chats"></ul>
+      <p id="local-empty" class="empty" hidden>No agents are running.</p>
+      <p id="local-hint" class="empty" hidden>Answer in the AgentWidget desktop app or in the agent itself.</p>
+    </section>
+    <section aria-labelledby="sites-h">
+      <h2 id="sites-h">Sites to watch</h2>
+      <ul id="sites" class="switches"></ul>
+    </section>
+    <section aria-labelledby="desktop-h">
+      <h2 id="desktop-h">Desktop app</h2>
+      <p id="desktop-status" class="line" role="status"></p>
+      <ul id="desktop" class="switches"></ul>
+    </section>
+    <p class="foot"><button type="button" id="options" class="link">More options</button></p>
+    <p id="announce" class="sr-only" role="status"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

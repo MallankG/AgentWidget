@@ -1,0 +1,45 @@
+[package]
+name = "aw-desktop"
+description = "Desktop pets that show your AI agents and let you answer them"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agentwidget"
+path = "src/main.rs"
+
+[dependencies]
+aw-core.workspace = true
+aw-platform.workspace = true
+aw-protocol.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.13", features = ["macos-private-api", "tray-icon"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-single-instance = "2.5"
+tokio = { workspace = true, features = ["sync", "time"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSPanel", "NSResponder", "NSWindow"] }
+objc2-foundation = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# Same version as Tauri uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

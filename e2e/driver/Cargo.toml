@@ -1,0 +1,15 @@
+[package]
+name = "aw-e2e-driver"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "AgentWidget without windows, for the end-to-end tests. JSON lines on stdio."
+
+[workspace]
+
+[dependencies]
+aw-core = { path = "../../crates/core" }
+aw-protocol = { path = "../../crates/protocol" }
+serde = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync"] }

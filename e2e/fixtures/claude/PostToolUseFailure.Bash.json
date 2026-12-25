@@ -1,0 +1,24 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "/sandbox/home/.claude/projects/-sandbox-demo-project/00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "/sandbox/demo project",
+  "prompt_id": "00000000-0000-0000-0000-000000000000",
+  "permission_mode": "default",
+  "effort": {
+    "level": "high"
+  },
+  "model": "claude-sonnet-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "false",
+    "description": "Fails"
+  },
+  "tool_use_id": "toolu_1",
+  "error": "Exit code 1",
+  "is_interrupt": false,
+  "duration_ms": 1
+}

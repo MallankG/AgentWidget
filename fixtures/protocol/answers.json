@@ -1,0 +1,1 @@
+[ { "type": "allow_once" }, { "type": "deny", "note": "use pnpm" }, { "type": "deny", "note": null }, { "type": "questions", "answers": [{ "question": "Which framework?", "answers": ["React"] }] }, { "type": "answer_in_app" } ]

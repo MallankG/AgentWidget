@@ -1,0 +1,115 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Core and helper (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CRATES: -p aw-protocol -p aw-platform -p aw-core -p aw-helper
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+        if: runner.os == 'Linux'
+      - run: cargo clippy $CRATES --all-targets -- -D warnings
+      - run: cargo test $CRATES
+
+  web:
+    name: UI, pets and extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm test -w @agentwidget/protocol -w @agentwidget/pets -w @agentwidget/desktop -w @agentwidget/extension
+      - run: npm run build -w @agentwidget/desktop -w @agentwidget/extension
+      - run: npm run test:e2e -w @agentwidget/desktop
+      - run: npm run test:e2e -w @agentwidget/extension
+
+  agents:
+    name: Real Claude Code and Codex CLIs, fake model
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: ". -> target\ne2e/driver -> target" }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck -w @agentwidget/e2e
+      - run: npm test -w @agentwidget/e2e
+      - run: npm run build -w @agentwidget/extension
+      - run: npm run test:e2e:real -w @agentwidget/extension
+
+  app-linux:
+    name: Real desktop app, driven by mouse and keyboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+      - run: >
+          sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+          librsvg2-dev libxdo-dev webkit2gtk-driver xvfb openbox picom xdotool imagemagick dbus
+      - run: cargo install tauri-driver --locked
+      - run: npm ci
+      - run: npm run tauri:build -w @agentwidget/desktop -- --bundles deb
+      - run: cargo clippy -p aw-desktop --all-targets -- -D warnings
+      - run: cargo test -p aw-desktop
+      - run: npm run tauri:e2e -w @agentwidget/desktop
+
+  app-build:
+    name: Installer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, args: "--target universal-apple-darwin --bundles app,dmg", files: "target/universal-apple-darwin/release/bundle/dmg/*.dmg" }
+          - { os: windows-2025, args: "--bundles nsis", files: "target/release/bundle/nsis/*.exe" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        if: runner.os == 'macOS'
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      # Mac: signed without a certificate, which is free. Gatekeeper and SmartScreen still warn.
+      - run: npm run tauri:build -w @agentwidget/desktop -- ${{ matrix.args }}
+      - run: cargo clippy -p aw-desktop --all-targets -- -D warnings
+      - run: cargo test -p aw-desktop
+      - uses: actions/upload-artifact@v4
+        with: { name: "installer-${{ matrix.os }}", path: "${{ matrix.files }}", if-no-files-found: error }

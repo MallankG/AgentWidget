@@ -1,0 +1,112 @@
+/* AgentWidget pets. Size with width/height on .aw-pet or its parent.
+   Base rules are the still pose of each state. Animation only adds to them,
+   so "reduce motion" simply turns animation off.
+   Only "working" and "needs_you" move forever; the rest come to a stop, which keeps idle CPU near zero. */
+.aw-pet {
+  --ink: #2b2438; --edge: #fff; --star: #ffc93c;
+  display: block; width: 100%; height: 100%; overflow: visible;
+}
+.aw-claude-code { --a: #f7a3b7; --b: #c2416e; --c: #ffe0e4; --d: #dd6f8f; }
+.aw-codex       { --a: #2a9d97; --b: #17706d; --c: #fbdfae; --d: #17706d; }
+.aw-gemini-cli  { --a: #bfb0ea; --b: #f7c5d8; --c: #efe9fd; --d: #d1628d; }
+.aw-copilot-cli { --a: #86c95a; --b: #579a33; --c: #eaf6bd; --d: #579a33; }
+.aw-cursor      { --a: #5480d6; --b: #a9c6fb; --c: #fdf0da; --d: #3b63b5; }
+.aw-chatgpt-web { --a: #94623d; --b: #6f4527; --c: #f8d7aa; --d: #6f4527; }
+.aw-claude-web  { --a: #6c67a8; --b: #4b4781; --c: #e3defa; --d: #f0a6bd; }
+.aw-gemini-web  { --a: #f9cf4a; --b: #62a844; --c: #fff0b3; --d: #d19a12; }
+
+.aw-pet path, .aw-pet circle, .aw-pet ellipse, .aw-pet rect {
+  stroke: var(--ink); stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round;
+}
+.aw-pet .a { fill: var(--a); } .aw-pet .b { fill: var(--b); }
+.aw-pet .c { fill: var(--c); } .aw-pet .d { fill: var(--d); }
+.aw-pet .n { stroke: none; }
+.aw-pet .ink { fill: var(--ink); stroke: none; }
+.aw-pet .w { fill: #fff; stroke: none; }
+.aw-pet .l { fill: none; }
+.aw-pet .thick { stroke-width: 5; }
+.aw-pet .soft { stroke: var(--ink); stroke-width: 2.6; opacity: .28; }
+.aw-pet .swirl { stroke: var(--b); stroke-width: 5; }
+.aw-pet .face { stroke-width: 3.2; } .aw-pet .thin { stroke-width: 2; }
+.aw-pet .mouth { fill: #a33350; stroke-width: 2.8; }
+.aw-pet .blush { fill: #ef6f8a; stroke: none; opacity: .45; }
+.aw-pet .sole { fill: var(--ink); opacity: .16; }
+.aw-pet .limb-ink { fill: none; stroke-width: 14; }
+.aw-pet .limb { fill: none; stroke-width: 7.6; }
+.aw-pet .as { stroke: var(--a); } .aw-pet .bs { stroke: var(--b); } .aw-pet .cs { stroke: var(--c); }
+.aw-pet .aw-shadow { fill: #1d1430; stroke: none; opacity: .2; }
+
+/* White sticker edge, so pets stay readable on any wallpaper. */
+.aw-pet .aw-edge * { fill: var(--edge); stroke: var(--edge); stroke-width: 9; opacity: 1; }
+.aw-pet .aw-edge .l { fill: none; }
+.aw-pet .aw-edge .limb-ink { fill: none; stroke-width: 19; }
+.aw-pet .aw-edge .limb { stroke: none; fill: none; }
+
+/* Props */
+.aw-pet .lid { fill: #57506b; } .aw-pet .metal { fill: #cfcadb; }
+.aw-pet .logo { fill: var(--a); stroke: none; }
+.aw-codex .logo { fill: #7fd8d2; }
+.aw-pet .spark { fill: none; stroke: var(--star); stroke-width: 4; }
+.aw-pet .alert { fill: #ffd23f; } .aw-pet .alert-mark { fill: none; stroke-width: 5; }
+.aw-pet .alert-dot { fill: var(--ink); stroke: none; }
+.aw-pet .flag { fill: #2f9e63; } .aw-pet .pole { stroke-width: 4; }
+.aw-pet .tick { fill: none; stroke: #fff; stroke-width: 4; }
+.aw-pet .aw-edge .tick { stroke: none; }
+.aw-pet .k1 { fill: #ff6f91; } .aw-pet .k2 { fill: #ffc93c; } .aw-pet .k3 { fill: #3fb8af; }
+.aw-pet .aw-confetti * { stroke-width: 1.6; }
+.aw-pet .star { fill: var(--star); stroke-width: 2.4; }
+.aw-pet .orbit { fill: none; stroke: var(--star); stroke-width: 2.4; stroke-dasharray: 3 5; }
+.aw-pet .zed-edge { fill: none; stroke: #fff; stroke-width: 9; }
+.aw-pet .zed { fill: none; stroke: #5064c8; stroke-width: 4.4; }
+.aw-pet .q-disc { fill: #fff; } .aw-pet .q { fill: none; stroke-width: 3.8; }
+.aw-pet .q-dot { fill: var(--ink); stroke: none; }
+
+/* Still poses */
+.aw-pet .aw-body { transform-origin: 64px 112px; }
+.is-working .aw-body { transform: translateY(1px) scale(1.02, .97); }
+.is-needs_you .aw-body { transform: scale(.97, 1.03); }
+.is-error .aw-body { transform: rotate(-10deg) translateY(1px); }
+.is-idle .aw-body { transform: scale(1.05, .9); }
+.is-idle .aw-awake { opacity: 0; }
+.is-unknown .aw-body { opacity: .62; filter: grayscale(.85); }
+.is-done .aw-confetti { opacity: 0; }
+
+/* Motion */
+.aw-pet .aw-arm { transform-origin: 0 0; }
+.is-working .aw-body { animation: aw-nod 1.6s ease-in-out infinite; }
+.is-working .aw-arm-l { animation: aw-tap .5s steps(2, jump-none) infinite alternate; }
+.is-working .aw-arm-r { animation: aw-tap .5s steps(2, jump-none) -.5s infinite alternate; }
+.is-working .aw-keys { animation: aw-blink 1s steps(2, jump-none) infinite alternate; }
+.is-needs_you .aw-body { animation: aw-hop 1.4s ease-in-out infinite; }
+.is-needs_you .aw-arm-r { animation: aw-wave .7s ease-in-out infinite alternate; }
+.is-needs_you .aw-alert { animation: aw-pop 1.4s ease-in-out infinite; }
+.is-done .aw-body { animation: aw-jump .6s cubic-bezier(.3, .1, .4, 1) 4; }
+.is-done .aw-confetti { animation: aw-confetti 2.6s ease-out 1; }
+.is-done .aw-arm-r { animation: aw-wave .3s ease-in-out 8 alternate; }
+.is-error .aw-body { animation: aw-dizzy 1.6s ease-in-out 4; }
+.is-error .aw-stars { animation: aw-orbit .8s ease-in-out 8 alternate; }
+.is-idle .aw-body { animation: aw-breathe 3.6s ease-in-out 5; }
+.is-idle .aw-awake { animation: aw-awake 9s linear 1; }
+.is-idle .aw-asleep { animation: aw-asleep 9s linear 1; }
+.is-idle .aw-zeds { animation: aw-zeds 14s ease-out 1; }
+.is-needs_you .aw-sway { transform-origin: 64px 70px; animation: aw-sway 1.4s ease-in-out infinite; }
+
+@keyframes aw-nod { 50% { transform: translateY(2.5px) scale(1.03, .955); } }
+@keyframes aw-tap { from { transform: translateY(-3px); } to { transform: translateY(2px); } }
+@keyframes aw-blink { from { opacity: 1; } to { opacity: .1; } }
+@keyframes aw-hop { 0%, 60%, 100% { transform: scale(.97, 1.03); } 15% { transform: scale(1.05, .94); } 35% { transform: translateY(-6px) scale(.95, 1.06); } }
+@keyframes aw-wave { from { transform: rotate(-20deg); } to { transform: rotate(18deg); } }
+@keyframes aw-pop { 0%, 60%, 100% { transform: scale(1); } 35% { transform: scale(1.14) rotate(-5deg); } }
+@keyframes aw-jump { 0%, 100% { transform: scale(1.05, .93); } 50% { transform: translateY(-9px) scale(.96, 1.05); } }
+@keyframes aw-confetti { 0% { opacity: 0; transform: translateY(22px) scale(.7); transform-origin: 64px 64px; } 25%, 60% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(14px); } }
+@keyframes aw-dizzy { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(8deg); } }
+@keyframes aw-orbit { from { transform: translateX(-5px) rotate(-5deg); } to { transform: translateX(5px) rotate(5deg); } }
+@keyframes aw-breathe { 50% { transform: scale(1.07, .875); } }
+@keyframes aw-awake { 0%, 38%, 44%, 92% { opacity: 1; } 41%, 98%, 100% { opacity: 0; } }
+@keyframes aw-asleep { 0%, 38%, 44%, 92% { opacity: 0; } 41%, 98%, 100% { opacity: 1; } }
+@keyframes aw-zeds { 0%, 64% { opacity: 0; transform: translate(-6px, 8px); } 100% { opacity: 1; transform: none; } }
+@keyframes aw-sway { 35% { transform: translateY(-2px) scale(1.03); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-pet, .aw-pet * { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["chrome", "node"] },
+  "include": ["src", "test", "e2e", "vitest.config.ts", "playwright.config.ts", "playwright.real.config.ts"]
+}

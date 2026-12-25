@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["crates/protocol", "crates/platform", "crates/core", "crates/helper", "apps/desktop/src-tauri"]
+# The app needs its web build and system libraries, so plain `cargo test` leaves it out.
+default-members = ["crates/protocol", "crates/platform", "crates/core", "crates/helper"]
+
+[workspace.package]
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+aw-protocol = { path = "crates/protocol" }
+aw-platform = { path = "crates/platform" }
+aw-core = { path = "crates/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", default-features = false }
+libc = "0.2"
+windows-sys = "0.61"
+getrandom = "0.3"
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+strip = true

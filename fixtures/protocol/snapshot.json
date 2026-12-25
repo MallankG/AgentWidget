@@ -1,0 +1,12 @@
+{
+  "revision": 7, "now": 1798142400000, "extensionConnected": true,
+  "sessions": [
+    { "id": "claude-code:abc", "agent": "claude-code", "title": "wayfare", "cwd": "/home/me/code/wayfare", "state": "needs_you", "step": "Waiting for approval", "startedAt": 1798142000000, "turnStartedAt": 1798142300000, "lastActivityAt": 1798142390000, "capabilities": { "approve": true, "deny": true, "denyWithNote": true, "answerQuestions": true, "open": true } },
+    { "id": "chatgpt-web:12", "agent": "chatgpt-web", "title": "Trip ideas", "cwd": null, "state": "working", "step": null, "startedAt": 1798142350000, "turnStartedAt": 1798142350000, "lastActivityAt": 1798142350000, "capabilities": { "approve": false, "deny": false, "denyWithNote": false, "answerQuestions": false, "open": true } }
+  ],
+  "requests": [
+    { "id": "r1", "sessionId": "claude-code:abc", "agent": "claude-code", "cwd": "/home/me/code/wayfare", "createdAt": 1798142390000, "body": { "type": "command", "command": "rm -rf node_modules", "reason": "Remove node_modules directory" }, "risks": ["deletes"], "capabilities": { "approve": true, "deny": true, "denyWithNote": true, "answerQuestions": false, "open": true }, "isTest": false },
+    { "id": "r2", "sessionId": "claude-code:abc", "agent": "claude-code", "cwd": "/home/me/code/wayfare", "createdAt": 1798142391000, "body": { "type": "questions", "questions": [{ "question": "Which framework?", "header": "Framework", "options": [{ "label": "React", "description": "Component library" }, { "label": "Vue", "description": null }], "multiSelect": false }] }, "risks": [], "capabilities": { "approve": false, "deny": true, "denyWithNote": true, "answerQuestions": true, "open": true }, "isTest": false },
+    { "id": "r3", "sessionId": "claude-code:abc", "agent": "claude-code", "cwd": null, "createdAt": 1798142392000, "body": { "type": "file_edit", "path": "/home/me/code/wayfare/a.ts", "before": "a", "after": "b" }, "risks": ["unchecked"], "capabilities": { "approve": true, "deny": true, "denyWithNote": true, "answerQuestions": false, "open": true }, "isTest": false }
+  ]
+}
