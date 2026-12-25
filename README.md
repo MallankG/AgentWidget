@@ -4,6 +4,8 @@ A small pet for every AI agent running on your computer. It shows what each agen
 
 ![A pet asks to run a command](docs/images/app-linux.png)
 
+**Completely free and open source.** No paid version, no ads, no account.
+
 - **Desktop app** for Mac and Windows: floating pets, tray icon, sessions, settings and setup.
 - **Browser extension** for Chrome and Edge: pets for ChatGPT, Claude and Gemini tabs.
 
@@ -77,7 +79,7 @@ npm run build -w @agentwidget/extension
 - `apps/desktop`: the UI, and the app around it in `src-tauri`
 - `apps/extension`: the browser extension
 - `packages/pets`: the drawings
-- `docs`: the [plan](docs/PRD.md), the [design](docs/ARCHITECTURE.md), and [how the real tools behave](e2e/FINDINGS.md)
+- `docs`: [what it is for](docs/PRODUCT.md), [look and feel](docs/DESIGN.md), [security](docs/SECURITY.md), [how it is built](docs/ARCHITECTURE.md), the [full plan](docs/PRD.md), and [how the real tools behave](e2e/FINDINGS.md)
 
 ## Why
 
@@ -88,3 +90,7 @@ Running several agents at once means watching several windows. The one that is s
 - **Test with the real tools.** The docs did not say that Codex hides its own prompt while a hook waits. Only running it showed that, and it changed the design.
 - **Decide what failure means first.** "Print nothing and let the agent ask" made every crash safe.
 - **What you see must be what runs.** A review found that the bubble could show an old folder, hide extra options, or mix up two questions that looked the same.
+
+## Licence
+
+[MIT](LICENSE). Use it, change it and share it for free.

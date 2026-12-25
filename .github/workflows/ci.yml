@@ -107,7 +107,7 @@ jobs:
         if: runner.os == 'macOS'
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
-      # Not signed: Gatekeeper and SmartScreen will warn.
+      # Mac: signed without a certificate, which is free. Gatekeeper and SmartScreen still warn.
       - run: npm run tauri:build -w @agentwidget/desktop -- ${{ matrix.args }}
       - run: cargo clippy -p aw-desktop --all-targets -- -D warnings
       - run: cargo test -p aw-desktop

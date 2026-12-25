@@ -24,6 +24,7 @@
     "active": true,
     "targets": ["app", "dmg", "nsis", "deb"],
     "publisher": "AgentWidget",
+    "license": "MIT",
     "category": "DeveloperTool",
     "shortDescription": "See and answer your AI agents",
     "longDescription": "A small pet for each AI agent you are running. It shows what the agent is doing and lets you answer when it needs you.",
@@ -31,7 +32,8 @@
     "externalBin": ["binaries/agentwidget-hook"],
     "macOS": {
       "minimumSystemVersion": "13.3",
-      "hardenedRuntime": true
+      "hardenedRuntime": true,
+      "signingIdentity": "-"
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },

@@ -6,6 +6,7 @@ default-members = ["crates/protocol", "crates/platform", "crates/core", "crates/
 
 [workspace.package]
 version = "0.1.0"
+license = "MIT"
 edition = "2021"
 publish = false
 

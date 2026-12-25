@@ -1,6 +1,6 @@
 # Build status
 
-Updated 2026-12-24.
+Updated 2026-12-25.
 
 - [x] Architecture and shared contract
 - [x] Core, helper, installer (`crates/*`)
@@ -21,9 +21,9 @@ Core and helper, UI, extension in Chromium, extension with the real helper, the 
 
 - **Mac and Windows:** the code only compiles there so far. Check first: a click on a pet does not steal the keyboard, pets float over full-screen apps, dragging between screens, login item, tray, installer and uninstaller, Codex on Windows with an odd install path.
 - **Browser extension** on the real chatgpt.com, claude.ai and gemini.google.com, and in Edge. The permission prompts need real clicks.
-- **Signing:** an Apple developer certificate and a Windows certificate. Without them both systems warn before opening the app.
+- **Signing** (optional): without it both systems warn before opening the app. Windows: SignPath Foundation signs open source projects for free, if they accept us. Mac: needs the paid Apple Developer Program. The free way is that users click "Open Anyway" once in Privacy & Security.
+- **Licence notices:** ship a file with the licences of the libraries inside the app. Generate it at release time.
 - **Store ids:** the Chrome and Edge stores may give the extension other ids. Add them where the app registers its browser helper (`EXTENSION_ID`).
-- **Licence:** not chosen yet.
 
 ## Known limits
 

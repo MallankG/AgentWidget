@@ -278,7 +278,7 @@ If time is short, cut to **Mac + Claude Code + Codex + Chrome**. That still test
 
 **Can wait**
 
-5. *Product:* Free and open source, or paid? Which licence?
+5. ~~*Product:* Free and open source, or paid? Which licence?~~ **Answered:** completely free and open source, MIT licence.
 6. *Product:* Final name. It must not sound like Claude, Clawd, ChatGPT or Codex.
 7. *Design:* Who draws the pets, and in what style?
 8. *Engineering:* What can OpenAI's own pet approve today? We could not open its docs page.
