@@ -76,9 +76,12 @@ npm run build -w @agentwidget/extension
 
 - `crates/core`: sessions, requests, settings, installing hooks
 - `crates/helper`: the small hook program
+- `crates/platform`: system details the app and the hook must agree on, such as where the private channel lives
+- `crates/protocol`, `packages/protocol`: the shared message types, in Rust and TypeScript, kept in step by `fixtures/protocol`
 - `apps/desktop`: the UI, and the app around it in `src-tauri`
 - `apps/extension`: the browser extension
 - `packages/pets`: the drawings
+- `e2e`: tests that run the real Claude Code and Codex against a fake model
 - `docs`: [what it is for](docs/PRODUCT.md), [look and feel](docs/DESIGN.md), [security](docs/SECURITY.md), [how it is built](docs/ARCHITECTURE.md), the [full plan](docs/PRD.md), and [how the real tools behave](e2e/FINDINGS.md)
 
 ## Why
