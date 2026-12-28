@@ -58,12 +58,11 @@ test("the desktop app can bring a chat forward, but only one we track", async ({
   await expect.poll(() => lists(host.got()).at(-1)?.length).toBe(1);
   const tracked = lists(host.got()).at(-1)![0]!.tabId;
   const untracked = await app.popup.evaluate(async (t) => (await chrome.tabs.query({})).filter((x) => x.id !== t).map((x) => x.id!), tracked);
-  const popupUrl = app.popup.url();
   // Odd messages and tabs that are not ours, then something we can see arrive.
   host.say(...untracked.map((tabId) => ({ kind: "focus_tab", tabId })), { kind: "focus_tab", tabId: "1" }, { kind: "answer" }, [],
     { kind: "web_snapshot", revision: 3, sessions: [local("a", "idle", "marker")] });
   await expect(app.popup.getByText("marker")).toBeVisible();
-  expect(await app.activeUrl()).toBe(popupUrl);
+  expect(await app.popupIsActive()).toBe(true);
   host.say({ kind: "focus_tab", tabId: tracked });
   await expect.poll(() => app.activeUrl()).toBe(URLS.chatgpt);
 });

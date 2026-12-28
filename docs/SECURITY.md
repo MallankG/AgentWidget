@@ -46,7 +46,7 @@ The extension keeps its settings and the current chat status in the browser. It 
 ## Known weak spots
 
 - **Released files are not signed yet.** Get them only from this repository.
-- Mac and Windows code has not run on real computers yet, including the "only your account" check on Windows.
+- Nobody has tried the app on a real Mac or Windows computer yet. The "only your account" check has not been tested with a second account.
 - The desktop app's outer shell had no separate security review. The rest did.
 
 ## Report a problem

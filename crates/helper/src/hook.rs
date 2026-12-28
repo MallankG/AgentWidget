@@ -10,12 +10,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     time::timeout,
 };
 
 const READ_STDIN: Duration = Duration::from_secs(3);
 const WRITE: Duration = Duration::from_secs(1);
+/// How long the app gets to take a message that needs no answer. It hangs up right after.
+const TAKEN: Duration = Duration::from_millis(500);
 /// Last resort if the app hangs. Normally it lets go much earlier, also when the agent dies.
 const LONGEST_WAIT: Duration = Duration::from_secs(590);
 
@@ -66,6 +68,11 @@ async fn exchange(line: Vec<u8>, wants_reply: bool) -> Option<Value> {
     .ok()?
     .ok()?;
     if !wants_reply {
+        // macOS cannot tell the app who we are once we have hung up, and the app then refuses
+        // the message. So let the app hang up first.
+        if cfg!(unix) {
+            let _ = timeout(TAKEN, stream.read(&mut [0])).await;
+        }
         return None;
     }
     let mut lines = BufReader::new(stream).lines();
