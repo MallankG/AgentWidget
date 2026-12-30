@@ -132,6 +132,7 @@ describe("answering", () => {
     await bubble(app.page);
     expect(await app.page.invoke("update_settings", { patch: { doNotDisturb: true } })).toMatchObject({ ok: { doNotDisturb: true } });
     expect(await waiting.output()).toBe("");
+    await gone(app.page); // the first bubble closes a moment after its agent has the answer
     const hook = app.hook("claude-code", "PermissionRequest.Bash");
     expect(await hook.output()).toBe("");
     expect(await app.page.count(CARD)).toBe(0);
