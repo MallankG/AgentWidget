@@ -4,12 +4,16 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # Without data for a debugger, which nobody attaches here. Much less to compile, link and cache.
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   rust:
@@ -26,7 +30,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
@@ -39,11 +44,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Without --with-deps: the runner already has the system libraries that Chromium needs.
+      - run: npx playwright install chromium
       - run: npm run typecheck --workspaces --if-present
       - run: npm test -w @agentwidget/protocol -w @agentwidget/pets -w @agentwidget/desktop -w @agentwidget/extension
       - run: npm run build -w @agentwidget/desktop -w @agentwidget/extension
@@ -55,13 +62,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: ". -> target\ne2e/driver -> target" }
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Without --with-deps: the runner already has the system libraries that Chromium needs.
+      - run: npx playwright install chromium
       - run: npm run typecheck -w @agentwidget/e2e
       - run: npm test -w @agentwidget/e2e
       - run: npm run build -w @agentwidget/extension
@@ -72,8 +81,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@v2
       - run: >
@@ -100,8 +110,9 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
         if: runner.os == 'macOS'
@@ -111,5 +122,5 @@ jobs:
       - run: npm run tauri:build -w @agentwidget/desktop -- ${{ matrix.args }}
       - run: cargo clippy -p aw-desktop --all-targets -- -D warnings
       - run: cargo test -p aw-desktop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "installer-${{ matrix.os }}", path: "${{ matrix.files }}", if-no-files-found: error }
